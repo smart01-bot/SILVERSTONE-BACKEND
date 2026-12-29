@@ -20,6 +20,7 @@ export function providerBoundary() {
     providerFees: { status: "unknown", amountTzs: null },
   };
 }
+
 const disabled = async () => {
   throw new ApiError(
     503,
@@ -27,6 +28,7 @@ const disabled = async () => {
     "No approved provider is configured. Do not send funds.",
   );
 };
+
 /**
  * @typedef {{requestId:string,legId:string,reference:string,idempotencyKey:string,
  * amountTzs:string,currency:'TZS',networkCode:string,

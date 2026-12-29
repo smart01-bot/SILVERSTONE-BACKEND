@@ -1,23 +1,28 @@
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
+
 import { embeddedDatabase } from "./embedded.js";
 import { migrate } from "../foundation/migrate.js";
 import { createApp } from "../foundation/app.js";
+
 if (!process.env.SILVERSTONE_FRONTEND_PATH)
   throw Error("Set SILVERSTONE_FRONTEND_PATH to the frontend checkout.");
+
 const { createApiClient } = await import(
-  pathToFileURL(
-    resolve(process.env.SILVERSTONE_FRONTEND_PATH, "src/api/client.js"),
-  )
+  pathToFileURL(resolve(process.env.SILVERSTONE_FRONTEND_PATH, "src/api/client.js"))
 );
+
 const db = await embeddedDatabase();
 await migrate(db);
+
 const server = createApp({
   db,
   secret: "synthetic-client-integration-secret-32-characters",
 }).listen(0, "127.0.0.1");
+
 await new Promise((resolve) => server.once("listening", resolve));
+
 try {
   const values = new Map();
   const client = createApiClient({

@@ -2,32 +2,35 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
+
 import { embeddedDatabase } from "./embedded.js";
 import { migrate } from "../foundation/migrate.js";
 import { createApp } from "../foundation/app.js";
 import { seedSynthetic, syntheticPassword } from "./fixtures.js";
 import { seedExchangeFixtures } from "./exchange-fixtures.js";
 import { seedOperationsFixtures } from "./operations-fixtures.js";
-import {
-  claimExchangeJob,
-  finishExchangeJob,
-} from "../foundation/exchanges.js";
-if (!process.env.SILVERSTONE_FRONTEND_PATH)
-  throw new Error("Set SILVERSTONE_FRONTEND_PATH.");
-const load = (p) =>
-  import(pathToFileURL(resolve(process.env.SILVERSTONE_FRONTEND_PATH, p)));
+import { claimExchangeJob, finishExchangeJob } from "../foundation/exchanges.js";
+
+if (!process.env.SILVERSTONE_FRONTEND_PATH) throw new Error("Set SILVERSTONE_FRONTEND_PATH.");
+const load = (p) => import(pathToFileURL(resolve(process.env.SILVERSTONE_FRONTEND_PATH, p)));
+
 const { createApiClient } = await load("src/api/client.js"),
   { createOperationsClient } = await load("src/api/operationsClient.js");
+
 const db = await embeddedDatabase();
 await migrate(db);
+
 const f = await seedSynthetic(db),
   accounts = await seedExchangeFixtures(db, f);
+
 const server = createApp({
   db,
   secret: "phase6-actual-client-synthetic-secret-at-least32",
   rateLimit: 1000,
 }).listen(0, "127.0.0.1");
+
 await new Promise((r) => server.once("listening", r));
+
 try {
   const storage = new Map(),
     client = createApiClient({
@@ -102,10 +105,7 @@ try {
     }),
     { status: 423, code: "OPERATIONS_PAUSED" },
   );
-  assert.equal(
-    (await client.call(`/requests/${row.id}`)).reservation.status,
-    "held",
-  );
+  assert.equal((await client.call(`/requests/${row.id}`)).reservation.status, "held");
   await client.login(f["other-main"].email, syntheticPassword);
   assert.equal((await ops.cases(f.main.id))[0].backupId, f["other-main"].id);
   await assert.rejects(ops.audit(f.main.id), { status: 404 });

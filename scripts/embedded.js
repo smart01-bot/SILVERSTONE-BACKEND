@@ -1,5 +1,6 @@
 // Test/dev-only PostgreSQL engine. No filesystem data directory or network URL.
 import { PGlite } from "@electric-sql/pglite";
+
 export async function embeddedDatabase({ snapshot } = {}) {
   const engine = new PGlite(snapshot ? { loadDataDir: snapshot } : {});
   await engine.waitReady;
@@ -9,6 +10,7 @@ export async function embeddedDatabase({ snapshot } = {}) {
         ? (await connection.exec(sql)).at(-1) || { rows: [] }
         : connection.query(sql, values),
   });
+
   return {
     syntheticOnly: true,
     ...wrap(engine),

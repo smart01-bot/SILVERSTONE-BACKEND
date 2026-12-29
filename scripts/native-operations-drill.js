@@ -5,21 +5,23 @@ import { randomUUID, randomBytes, createHash } from "node:crypto";
 import { writeFile, readFile, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import request from "supertest";
+
 import { connectDatabase } from "../foundation/database.js";
 import { migrate } from "../foundation/migrate.js";
 import { createApp } from "../foundation/app.js";
 import { seedSynthetic, syntheticPassword } from "./fixtures.js";
 import { seedExchangeFixtures } from "./exchange-fixtures.js";
 import { seedOperationsFixtures } from "./operations-fixtures.js";
-import {
-  claimExchangeJob,
-  finishExchangeJob,
-} from "../foundation/exchanges.js";
+import { claimExchangeJob, finishExchangeJob } from "../foundation/exchanges.js";
 import { encryptBackup, decryptBackup } from "./backup.js";
+
 const name = "silverstone-phase6-" + randomUUID(),
   dir = await mkdtemp(join(tmpdir(), "silverstone-phase6-"));
+
 const env = { ...process.env };
+
 for (const key of [
   "DOCKER_HOST",
   "DOCKER_CONTEXT",
@@ -28,17 +30,19 @@ for (const key of [
   "DOCKER_CERT_PATH",
 ])
   delete env[key];
+
 function docker(args, input) {
-  const r = spawnSync(
-    "docker",
-    ["--host=unix:///var/run/docker.sock", ...args],
-    { input, env, maxBuffer: 64 * 1024 * 1024 },
-  );
-  if (r.status !== 0)
-    throw new Error("Isolated Docker drill command failed: " + args[0]);
+  const r = spawnSync("docker", ["--host=unix:///var/run/docker.sock", ...args], {
+    input,
+    env,
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  if (r.status !== 0) throw new Error("Isolated Docker drill command failed: " + args[0]);
   return r.stdout;
 }
+
 let db, restored;
+
 const capture = async (database) => {
   const tables = (
     await database.query(
@@ -58,8 +62,10 @@ const capture = async (database) => {
       hash: createHash("sha256").update(JSON.stringify(rows)).digest("hex"),
     };
   }
+
   return result;
 };
+
 try {
   docker([
     "run",
@@ -74,11 +80,7 @@ try {
     "127.0.0.1::5432",
     "postgres@sha256:0ea6700a3b4f0ae6ce746519073558aed4d88a79d8d07622a9a644946c7319c4",
   ]);
-  let port = docker(["port", name, "5432/tcp"])
-    .toString()
-    .trim()
-    .split(":")
-    .at(-1);
+  let port = docker(["port", name, "5432/tcp"]).toString().trim().split(":").at(-1);
   assert.match(port, /^\d+$/);
   const wait = async () => {
     for (let n = 0; n < 60; n++) {
@@ -99,11 +101,11 @@ try {
       if (r.status === 0) return;
       await new Promise((r) => setTimeout(r, 500));
     }
+
     throw new Error("Isolated PostgreSQL readiness timeout.");
   };
   await wait();
-  const url = (database) =>
-    `postgresql://postgres@127.0.0.1:${port}/${database}`;
+  const url = (database) => `postgresql://postgres@127.0.0.1:${port}/${database}`;
   db = connectDatabase(url("silverstone_test"));
   await migrate(db);
   db.syntheticOnly = true;
@@ -120,6 +122,7 @@ try {
     assert.equal(r.status, 200);
     tokens[who] = r.body.data.accessToken;
   }
+
   const call = (who, method, path, body, key = randomUUID()) =>
     request(app)
       [method]("/api/v1" + path)
@@ -164,9 +167,7 @@ try {
   );
   // Ten overlapping same-key HTTP submissions must not create ten requests.
   const sameKey = randomUUID(),
-    replies = await Promise.all(
-      Array.from({ length: 10 }, () => make(sameKey)),
-    );
+    replies = await Promise.all(Array.from({ length: 10 }, () => make(sameKey)));
   assert.equal(new Set(replies.map((r) => r.id)).size, 1);
   // Two independent PostgreSQL connections: pause cannot commit while a command
   // holds the scope's shared gate. Then the next command must see the pause.
@@ -226,10 +227,7 @@ try {
     });
   const file = join(dir, "synthetic.backup.enc");
   await writeFile(file, archive, { mode: 0o600 });
-  assert.throws(
-    () => decryptBackup(archive, randomBytes(32)),
-    /authentication/,
-  );
+  assert.throws(() => decryptBackup(archive, randomBytes(32)), /authentication/);
   const corrupted = Buffer.from(archive);
   corrupted[corrupted.length - 1] ^= 1;
   assert.throws(() => decryptBackup(corrupted, key), /authentication/);
@@ -293,17 +291,13 @@ try {
   await finishExchangeJob(restored, claim);
   assert.equal(
     (
-      await restored.query(
-        "SELECT status FROM ss_v1.exchange_reservations WHERE request_id=$1",
-        [unknown.id],
-      )
+      await restored.query("SELECT status FROM ss_v1.exchange_reservations WHERE request_id=$1", [
+        unknown.id,
+      ])
     ).rows[0].status,
     "held",
   );
-  assert.equal(
-    (await call("main", "get", base + "/cases")).body.data[0].ownerId,
-    f.main.id,
-  );
+  assert.equal((await call("main", "get", base + "/cases")).body.data[0].ownerId, f.main.id);
   console.log(
     JSON.stringify({
       result: "PASS",
@@ -324,10 +318,9 @@ try {
 } finally {
   if (restored) await restored.close();
   if (db) await db.close();
-  spawnSync(
-    "docker",
-    ["--host=unix:///var/run/docker.sock", "rm", "-f", "-v", name],
-    { env, stdio: "ignore" },
-  );
+  spawnSync("docker", ["--host=unix:///var/run/docker.sock", "rm", "-f", "-v", name], {
+    env,
+    stdio: "ignore",
+  });
   await rm(dir, { recursive: true, force: true });
 }

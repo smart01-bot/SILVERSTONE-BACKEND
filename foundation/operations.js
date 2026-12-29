@@ -1,51 +1,49 @@
 import { randomUUID } from "node:crypto";
+
 import { active } from "./auth.js";
 import { ApiError, allowFields, invalid, uuid } from "./errors.js";
 
-const missing = () =>
-  new ApiError(404, "NOT_FOUND", "Operational resource not found.");
+const missing = () => new ApiError(404, "NOT_FOUND", "Operational resource not found.");
+
 const conflict = () =>
-  new ApiError(
-    409,
-    "OPERATIONS_CHANGED",
-    "Refresh the operational record before acting.",
-  );
+  new ApiError(409, "OPERATIONS_CHANGED", "Refresh the operational record before acting.");
+
 const ready = (a) =>
-  a?.role === "main-agent" &&
-  a.account_status === "active" &&
-  a.application_status === "approved";
+  a?.role === "main-agent" && a.account_status === "active" && a.application_status === "approved";
+
 const iso = (value) => (value ? new Date(value).toISOString() : null);
 const unresolved = `r.status='needs_attention' OR EXISTS(SELECT 1 FROM ss_v1.transaction_legs l WHERE l.request_id=r.id AND l.status='unknown') OR EXISTS(SELECT 1 FROM ss_v1.provider_evidence_state p JOIN ss_v1.provider_attempts a ON a.id=p.attempt_id WHERE a.request_id=r.id AND p.reconciliation_required)`;
+
 // Stored responsibility is separate from currently usable authority.
 const eligibleOwner = (field) =>
   `EXISTS(SELECT 1 FROM ss_v1.agents o WHERE o.id=${field} AND o.role='main-agent' AND o.account_status='active' AND o.application_status='approved' AND EXISTS(SELECT 1 FROM ss_v1.operations_grants g WHERE g.actor_id=o.id AND g.main_agent_id=r.main_agent_id AND g.capability='cases.own' AND g.revoked_at IS NULL) AND EXISTS(SELECT 1 FROM ss_v1.operations_grants g WHERE g.actor_id=o.id AND g.main_agent_id=r.main_agent_id AND g.capability='cases.read' AND g.revoked_at IS NULL))`;
+
 function reason(value) {
-  if (
-    typeof value !== "string" ||
-    value.trim().length < 3 ||
-    value.length > 1000
-  )
+  if (typeof value !== "string" || value.trim().length < 3 || value.length > 1000)
     throw invalid("Enter a reason of 3–1000 characters.");
+
   return value.trim();
 }
+
 function version(value) {
-  if (!Number.isInteger(value) || value < 0)
-    throw invalid("A current version is required.");
+  if (!Number.isInteger(value) || value < 0) throw invalid("A current version is required.");
 }
+
 async function authorize(tx, actor, scope, capability) {
   if (!uuid(scope)) throw invalid("Invalid main-agent scope.");
   // Lock current identity/scope then grant. Revocation and suspension never rely on JWT roles.
   const agents = (
-    await tx.query(
-      "SELECT * FROM ss_v1.agents WHERE id IN ($1,$2) ORDER BY id FOR SHARE",
-      [actor, scope],
-    )
+    await tx.query("SELECT * FROM ss_v1.agents WHERE id IN ($1,$2) ORDER BY id FOR SHARE", [
+      actor,
+      scope,
+    ])
   ).rows;
   if (
     !ready(agents.find((a) => a.id === actor)) ||
     agents.find((a) => a.id === scope)?.role !== "main-agent"
   )
     throw missing();
+
   const grant = (
     await tx.query(
       "SELECT 1 FROM ss_v1.operations_grants WHERE actor_id=$1 AND main_agent_id=$2 AND capability=$3 AND revoked_at IS NULL FOR SHARE",
@@ -54,6 +52,7 @@ async function authorize(tx, actor, scope, capability) {
   ).rows;
   if (!grant.length) throw missing();
 }
+
 async function scopedRequest(tx, scope, id) {
   if (!uuid(id)) throw invalid("Invalid request ID.");
   const row = (
@@ -65,12 +64,14 @@ async function scopedRequest(tx, scope, id) {
   if (!row) throw missing();
   return row;
 }
+
 async function audit(tx, scope, requestId, actor, event, why, details = {}) {
   await tx.query(
     "INSERT INTO ss_v1.operations_events(main_agent_id,request_id,actor_id,event,reason,details) VALUES($1,$2,$3,$4,$5,$6)",
     [scope, requestId, actor, event, why, JSON.stringify(details)],
   );
 }
+
 const controlsDTO = (row, scope) => ({
   mainAgentId: scope,
   requestsPaused: row?.requests_paused ?? false,
@@ -90,10 +91,9 @@ export async function operationGate(tx, scope, action) {
     [scope],
   );
   const row = (
-    await tx.query(
-      "SELECT * FROM ss_v1.operations_controls WHERE main_agent_id=$1 FOR SHARE",
-      [scope],
-    )
+    await tx.query("SELECT * FROM ss_v1.operations_controls WHERE main_agent_id=$1 FOR SHARE", [
+      scope,
+    ])
   ).rows[0];
   if (row[`${action}_paused`])
     throw new ApiError(
@@ -102,6 +102,7 @@ export async function operationGate(tx, scope, action) {
       "This operation is paused. Existing records and reservations are retained.",
     );
 }
+
 export function mountOperations(app, db) {
   app.get("/api/v1/operations/scopes", active, async (req, res) => {
     if (req.agent.role !== "main-agent") throw missing();
@@ -118,10 +119,13 @@ export function mountOperations(app, db) {
           mainAgentId: row.main_agent_id,
           capabilities: [],
         });
+
       scopes.get(row.main_agent_id).capabilities.push(row.capability);
     }
+
     res.json({ data: [...scopes.values()] });
   });
+
   const base = "/api/v1/operations/scopes/:scopeId";
   const run = (capability, fn) => async (req, res) => {
     const result = await db.transaction(async (tx) => {
@@ -130,12 +134,12 @@ export function mountOperations(app, db) {
     });
     res.json(result);
   };
+
   app.get(
     base + "/cases",
     active,
     run("cases.read", async (tx, req) => {
-      const limit =
-          req.query.limit === undefined ? 50 : Number(req.query.limit),
+      const limit = req.query.limit === undefined ? 50 : Number(req.query.limit),
         cursor = req.query.cursor || "0";
       if (
         !Number.isInteger(limit) ||
@@ -145,6 +149,7 @@ export function mountOperations(app, db) {
         BigInt(cursor) > 9223372036854775807n
       )
         throw invalid("Invalid pagination.");
+
       const rows = (
         await tx.query(
           `SELECT r.*,c.owner_id,c.backup_id,c.due_at,c.version AS case_version, ${eligibleOwner("c.owner_id")} AS owner_available, ${eligibleOwner("c.backup_id")} AS backup_available FROM ss_v1.transfer_requests r LEFT JOIN ss_v1.exception_cases c ON c.request_id=r.id WHERE r.main_agent_id=$1 AND r.queue_sequence>$2 AND (${unresolved}) ORDER BY r.queue_sequence LIMIT $3`,
@@ -168,15 +173,16 @@ export function mountOperations(app, db) {
         version: r.case_version ?? 0,
         financialResolutionAvailable: false,
       }));
+
       return {
         data,
         page: {
-          nextCursor:
-            rows.length > limit ? String(rows[limit - 1].queue_sequence) : null,
+          nextCursor: rows.length > limit ? String(rows[limit - 1].queue_sequence) : null,
         },
       };
     }),
   );
+
   app.get(
     base + "/diagnostics",
     active,
@@ -199,6 +205,7 @@ export function mountOperations(app, db) {
           [req.params.scopeId],
         )
       ).rows[0].n;
+
       return {
         data: {
           unresolvedCount: row.unresolved_count,
@@ -214,6 +221,7 @@ export function mountOperations(app, db) {
       };
     }),
   );
+
   app.get(
     base + "/owners",
     active,
@@ -226,22 +234,18 @@ export function mountOperations(app, db) {
       ).rows,
     })),
   );
+
   app.post(
     base + "/cases/:id/assign",
     active,
     run("cases.manage", async (tx, req) => {
-      allowFields(req.body, [
-        "expectedVersion",
-        "ownerId",
-        "backupId",
-        "dueAt",
-        "reason",
-      ]);
+      allowFields(req.body, ["expectedVersion", "ownerId", "backupId", "dueAt", "reason"]);
       const { expectedVersion, ownerId, backupId, dueAt = null } = req.body;
       version(expectedVersion);
       const why = reason(req.body.reason);
       if (!uuid(ownerId) || !uuid(backupId) || ownerId === backupId)
         throw invalid("Choose distinct eligible owner and backup.");
+
       if (
         dueAt !== null &&
         (typeof dueAt !== "string" ||
@@ -250,6 +254,7 @@ export function mountOperations(app, db) {
           new Date(dueAt) <= new Date())
       )
         throw invalid("Choose a future UTC deadline or leave it unconfigured.");
+
       const r = await scopedRequest(tx, req.params.scopeId, req.params.id);
       if (
         !(
@@ -260,36 +265,29 @@ export function mountOperations(app, db) {
         ).rows.length
       )
         throw conflict();
+
       const current = (
-        await tx.query(
-          "SELECT * FROM ss_v1.exception_cases WHERE request_id=$1 FOR UPDATE",
-          [r.id],
-        )
+        await tx.query("SELECT * FROM ss_v1.exception_cases WHERE request_id=$1 FOR UPDATE", [r.id])
       ).rows[0];
       if ((current?.version ?? 0) !== expectedVersion) throw conflict();
+
       for (const id of [ownerId, backupId].sort()) {
         await authorize(tx, id, r.main_agent_id, "cases.own");
         await authorize(tx, id, r.main_agent_id, "cases.read");
       }
+
       await tx.query(
         "INSERT INTO ss_v1.exception_cases(request_id,owner_id,backup_id,due_at,version) VALUES($1,$2,$3,$4,1) ON CONFLICT(request_id) DO UPDATE SET owner_id=$2,backup_id=$3,due_at=$4,version=ss_v1.exception_cases.version+1,updated_at=now()",
         [r.id, ownerId, backupId, dueAt],
       );
-      await audit(
-        tx,
-        r.main_agent_id,
-        r.id,
-        req.agent.id,
-        "case_assigned",
-        why,
-        {
-          ownerId,
-          backupId,
-          dueAt,
-          previousOwnerId: current?.owner_id ?? null,
-          version: expectedVersion + 1,
-        },
-      );
+      await audit(tx, r.main_agent_id, r.id, req.agent.id, "case_assigned", why, {
+        ownerId,
+        backupId,
+        dueAt,
+        previousOwnerId: current?.owner_id ?? null,
+        version: expectedVersion + 1,
+      });
+
       return {
         data: {
           requestId: r.id,
@@ -302,21 +300,22 @@ export function mountOperations(app, db) {
       };
     }),
   );
+
   app.get(
     base + "/controls",
     active,
     run("cases.read", async (tx, req) => ({
       data: controlsDTO(
         (
-          await tx.query(
-            "SELECT * FROM ss_v1.operations_controls WHERE main_agent_id=$1",
-            [req.params.scopeId],
-          )
+          await tx.query("SELECT * FROM ss_v1.operations_controls WHERE main_agent_id=$1", [
+            req.params.scopeId,
+          ])
         ).rows[0],
         req.params.scopeId,
       ),
     })),
   );
+
   app.post(
     base + "/controls",
     active,
@@ -330,13 +329,10 @@ export function mountOperations(app, db) {
       ]);
       version(req.body.expectedVersion);
       const why = reason(req.body.reason);
-      for (const field of [
-        "requestsPaused",
-        "acceptancePaused",
-        "preparationPaused",
-      ])
+      for (const field of ["requestsPaused", "acceptancePaused", "preparationPaused"])
         if (typeof req.body[field] !== "boolean")
           throw invalid("Provide all pause flags as booleans.");
+
       await tx.query(
         "INSERT INTO ss_v1.operations_controls(main_agent_id) VALUES($1) ON CONFLICT DO NOTHING",
         [req.params.scopeId],
@@ -361,23 +357,17 @@ export function mountOperations(app, db) {
           ],
         )
       ).rows[0];
-      await audit(
-        tx,
-        r.main_agent_id,
-        null,
-        req.agent.id,
-        "scope_controls_changed",
-        why,
-        {
-          requestsPaused: row.requests_paused,
-          acceptancePaused: row.acceptance_paused,
-          preparationPaused: row.preparation_paused,
-          version: row.version,
-        },
-      );
+      await audit(tx, r.main_agent_id, null, req.agent.id, "scope_controls_changed", why, {
+        requestsPaused: row.requests_paused,
+        acceptancePaused: row.acceptance_paused,
+        preparationPaused: row.preparation_paused,
+        version: row.version,
+      });
+
       return { data: controlsDTO(row, r.main_agent_id) };
     }),
   );
+
   app.get(
     base + "/cases/:id/evidence",
     active,
@@ -401,6 +391,7 @@ export function mountOperations(app, db) {
           [r.id],
         )
       ).rows[0];
+
       return {
         data: {
           requestId: r.id,
@@ -438,6 +429,7 @@ export function mountOperations(app, db) {
       };
     }),
   );
+
   app.post(
     base + "/cases/:id/evidence",
     active,
@@ -473,12 +465,13 @@ export function mountOperations(app, db) {
         throw invalid(
           "Provide a bounded statement reference, leg/account IDs, exact amount and past observation time.",
         );
+
       const r = await scopedRequest(tx, req.params.scopeId, req.params.id);
       const leg = (
-        await tx.query(
-          "SELECT * FROM ss_v1.transaction_legs WHERE id=$1 AND request_id=$2",
-          [b.legId, r.id],
-        )
+        await tx.query("SELECT * FROM ss_v1.transaction_legs WHERE id=$1 AND request_id=$2", [
+          b.legId,
+          r.id,
+        ])
       ).rows[0];
       if (!leg) throw missing();
       const previous = (
@@ -500,6 +493,7 @@ export function mountOperations(app, db) {
             "EVIDENCE_CONFLICT",
             "This reference was recorded with different terms.",
           );
+
         return {
           data: {
             id: previous.id,
@@ -509,14 +503,13 @@ export function mountOperations(app, db) {
           },
         };
       }
+
       const origin = leg.leg_type === "origin_in";
       const matches =
         String(r.amount_tzs) === b.amountTzs &&
         r.currency === b.currency &&
-        b.fromAccountId ===
-          (origin ? r.source_account_id : r.payout_account_id) &&
-        b.toAccountId ===
-          (origin ? r.collection_account_id : r.destination_account_id);
+        b.fromAccountId === (origin ? r.source_account_id : r.payout_account_id) &&
+        b.toAccountId === (origin ? r.collection_account_id : r.destination_account_id);
       const id = randomUUID();
       await tx.query(
         "INSERT INTO ss_v1.reconciliation_observations(id,request_id,leg_id,actor_id,source,reference,amount_tzs,currency,from_account_id,to_account_id,matches_terms,observed_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",
@@ -535,19 +528,12 @@ export function mountOperations(app, db) {
           b.observedAt,
         ],
       );
-      await audit(
-        tx,
-        r.main_agent_id,
-        r.id,
-        req.agent.id,
-        "evidence_recorded",
-        why,
-        {
-          observationId: id,
-          matchesTerms: matches,
-          verification: "unverified",
-        },
-      );
+      await audit(tx, r.main_agent_id, r.id, req.agent.id, "evidence_recorded", why, {
+        observationId: id,
+        matchesTerms: matches,
+        verification: "unverified",
+      });
+
       return {
         data: {
           id,
@@ -558,6 +544,7 @@ export function mountOperations(app, db) {
       };
     }),
   );
+
   app.get(
     base + "/audit",
     active,
@@ -572,12 +559,14 @@ export function mountOperations(app, db) {
         limit > 100
       )
         throw invalid("Invalid pagination.");
+
       const rows = (
         await tx.query(
           "SELECT * FROM ss_v1.operations_events WHERE main_agent_id=$1 AND id>$2 ORDER BY id LIMIT $3",
           [req.params.scopeId, cursor, limit + 1],
         )
       ).rows;
+
       return {
         data: rows.slice(0, limit).map((e) => ({
           id: String(e.id),

@@ -1,5 +1,7 @@
-import express from "express";
 import { randomUUID } from "node:crypto";
+
+import express from "express";
+
 import { authentication, checkPassword } from "./auth.js";
 import { findAgent } from "./models.js";
 import { ApiError, allowFields, invalid } from "./errors.js";
@@ -13,13 +15,8 @@ function normalizeEmail(value) {
 
 function sendError(error, req, res) {
   if (error?.code === "23505")
-    error = new ApiError(
-      409,
-      "ACCOUNT_CONFLICT",
-      "An account with these details already exists.",
-    );
-  else if (error?.type === "entity.parse.failed")
-    error = invalid("Invalid JSON.");
+    error = new ApiError(409, "ACCOUNT_CONFLICT", "An account with these details already exists.");
+  else if (error?.type === "entity.parse.failed") error = invalid("Invalid JSON.");
   else if (error?.type === "entity.too.large")
     error = new ApiError(413, "PAYLOAD_TOO_LARGE", "Request is too large.");
 
@@ -42,6 +39,7 @@ export function createHostedAuthRouter({ db, secret, credentials }) {
   const ok = (res, data) => res.json({ data });
 
   router.use("/api/v1/auth", express.json({ limit: "32kb" }));
+
   router.use((req, res, next) => {
     req.requestId ||= randomUUID();
     res.set("X-Request-Id", req.requestId);
@@ -70,10 +68,10 @@ export function createHostedAuthRouter({ db, secret, credentials }) {
         );
 
       const existing = (
-        await db.query(
-          "SELECT 1 FROM ss_v1.agents WHERE email=$1 OR phone=$2 LIMIT 1",
-          [email, phone],
-        )
+        await db.query("SELECT 1 FROM ss_v1.agents WHERE email=$1 OR phone=$2 LIMIT 1", [
+          email,
+          phone,
+        ])
       ).rows[0];
       if (existing)
         throw new ApiError(
@@ -92,19 +90,23 @@ export function createHostedAuthRouter({ db, secret, credentials }) {
           res.status(202);
           return ok(res, { requiresEmailConfirmation: true });
         }
+
         if (error.code !== "INVALID_CREDENTIALS") throw error;
         identity = await credentials.signUp(email, password);
       }
+
       if (identity.requiresEmailConfirmation) {
         res.status(202);
         return ok(res, { requiresEmailConfirmation: true });
       }
+
       if (!identity.id || identity.email !== email)
         throw new ApiError(
           503,
           "AUTH_PROVIDER_UNAVAILABLE",
           "Authentication service temporarily unavailable.",
         );
+
       const row = (
         await db.query(
           `INSERT INTO ss_v1.agents(
@@ -126,11 +128,7 @@ export function createHostedAuthRouter({ db, secret, credentials }) {
       allowFields(req.body, ["email", "password"]);
       const email = normalizeEmail(req.body.email);
       if (!EMAIL.test(email) || typeof req.body.password !== "string")
-        throw new ApiError(
-          401,
-          "INVALID_CREDENTIALS",
-          "Incorrect email or password.",
-        );
+        throw new ApiError(401, "INVALID_CREDENTIALS", "Incorrect email or password.");
 
       const identity = await credentials.signIn(email, req.body.password);
       const row = (
@@ -146,12 +144,9 @@ export function createHostedAuthRouter({ db, secret, credentials }) {
           "REGISTRATION_REQUIRED",
           "Your email is confirmed. Return to registration to finish creating your Silverstone account.",
         );
+
       if (row.account_status === "closed")
-        throw new ApiError(
-          401,
-          "INVALID_CREDENTIALS",
-          "Incorrect email or password.",
-        );
+        throw new ApiError(401, "INVALID_CREDENTIALS", "Incorrect email or password.");
 
       ok(res, await auth.session(await findAgent(db, row.id)));
     } catch (error) {
@@ -163,8 +158,7 @@ export function createHostedAuthRouter({ db, secret, credentials }) {
     try {
       allowFields(req.body, ["email"]);
       const email = normalizeEmail(req.body.email);
-      if (!EMAIL.test(email) || email.length > 254)
-        throw invalid("Enter a valid email address.");
+      if (!EMAIL.test(email) || email.length > 254) throw invalid("Enter a valid email address.");
 
       await credentials.recover(email);
       ok(res, {
@@ -177,32 +171,28 @@ export function createHostedAuthRouter({ db, secret, credentials }) {
     }
   });
 
-  router.post(
-    "/api/v1/auth/reauthenticate",
-    auth.authenticate,
-    async (req, res) => {
-      try {
-        allowFields(req.body, ["password"]);
-        const password = req.body.password;
-        let verified = false;
-        if (
-          req.agent.auth_source === "supabase" &&
-          req.agent.auth_user_id &&
-          typeof password === "string"
-        ) {
-          const identity = await credentials.signIn(req.agent.email, password);
-          verified = identity.id === req.agent.auth_user_id;
-        } else {
-          verified = await checkPassword(password, req.agent.password_hash);
-        }
-        if (!verified)
-          throw new ApiError(401, "INVALID_CREDENTIALS", "Incorrect password.");
-        ok(res, { verified: true });
-      } catch (error) {
-        sendError(error, req, res);
+  router.post("/api/v1/auth/reauthenticate", auth.authenticate, async (req, res) => {
+    try {
+      allowFields(req.body, ["password"]);
+      const password = req.body.password;
+      let verified = false;
+      if (
+        req.agent.auth_source === "supabase" &&
+        req.agent.auth_user_id &&
+        typeof password === "string"
+      ) {
+        const identity = await credentials.signIn(req.agent.email, password);
+        verified = identity.id === req.agent.auth_user_id;
+      } else {
+        verified = await checkPassword(password, req.agent.password_hash);
       }
-    },
-  );
+
+      if (!verified) throw new ApiError(401, "INVALID_CREDENTIALS", "Incorrect password.");
+      ok(res, { verified: true });
+    } catch (error) {
+      sendError(error, req, res);
+    }
+  });
 
   // Normalize authentication middleware failures too; never leak Express HTML/errors.
   router.use((error, req, res, next) => {

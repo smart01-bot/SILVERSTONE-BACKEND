@@ -10,6 +10,7 @@ export const agentDTO = (row) => ({
   mainAgentId: row.main_agent_id ?? null,
   createdAt: new Date(row.created_at).toISOString(),
 });
+
 export const requestDTO = (row) => ({
   id: row.id,
   subAgentId: row.sub_agent_id,
@@ -21,6 +22,7 @@ export const requestDTO = (row) => ({
   status: row.status,
   createdAt: new Date(row.created_at).toISOString(),
 });
+
 export async function findAgent(db, id) {
   return (
     await db.query(

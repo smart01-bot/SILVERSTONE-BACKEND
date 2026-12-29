@@ -1,6 +1,7 @@
 import { createClient } from "redis";
 
 const WINDOW_SECONDS = 60;
+
 const LUA_INCREMENT = `
 local count = redis.call('INCR', KEYS[1])
 if count == 1 then
@@ -15,6 +16,7 @@ function redisOptions(env) {
   const port = Number(env.REDIS_PORT || 6379);
   if (!Number.isInteger(port) || port < 1 || port > 65535)
     throw new Error("REDIS_PORT must be a valid TCP port.");
+
   return {
     username: env.REDIS_USERNAME || "default",
     password: env.REDIS_PASSWORD,
@@ -26,10 +28,7 @@ function redisOptions(env) {
   };
 }
 
-export async function connectRedisRateLimitStore(
-  env = process.env,
-  logger = console,
-) {
+export async function connectRedisRateLimitStore(env = process.env, logger = console) {
   const options = redisOptions(env);
   if (!options) return { store: null, close: async () => {} };
 
@@ -37,6 +36,7 @@ export async function connectRedisRateLimitStore(
   client.on("error", (error) =>
     logger.warn?.(`Redis rate-limit store error: ${error.code || error.message}`),
   );
+
   try {
     await client.connect();
   } catch (error) {
@@ -74,8 +74,7 @@ export function createRateLimitMiddleware({
 
   function localHit(key) {
     const now = Date.now();
-    for (const [entry, value] of local)
-      if (value.until <= now) local.delete(entry);
+    for (const [entry, value] of local) if (value.until <= now) local.delete(entry);
     const value = local.get(key) || { count: 0, until: now + windowMs };
     value.count += 1;
     local.set(key, value);
@@ -95,6 +94,7 @@ export function createRateLimitMiddleware({
       } else {
         count = localHit(key);
       }
+
       if (count > limit) {
         res.set("Retry-After", String(Math.ceil(windowMs / 1000)));
         return res.status(429).json({
@@ -106,6 +106,7 @@ export function createRateLimitMiddleware({
           },
         });
       }
+
       next();
     } catch (error) {
       next(error);

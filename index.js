@@ -1,14 +1,15 @@
 import "dotenv/config";
-import express from "express";
+
 import { pathToFileURL } from "node:url";
+
+import express from "express";
+
 import { createApp } from "./foundation/app.js";
 import { connectDatabase } from "./foundation/database.js";
 import { createHostedAuthRouter } from "./foundation/hosted-auth.js";
 import { createSupabaseCredentialProvider } from "./foundation/supabase-credentials.js";
-import {
-  connectRedisRateLimitStore,
-  createRateLimitMiddleware,
-} from "./foundation/rate-limit.js";
+import { connectRedisRateLimitStore, createRateLimitMiddleware } from "./foundation/rate-limit.js";
+
 export { createApp };
 
 const enabled = (value) => value === "true";
@@ -37,9 +38,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         })
       : null;
     if (allowRemote && !credentials)
-      throw new Error(
-        "Hosted mode requires SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY.",
-      );
+      throw new Error("Hosted mode requires SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY.");
 
     const core = createApp({
       db,
@@ -55,12 +54,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     });
     const app = express();
     if (allowRemote) app.set("trust proxy", 1);
+
     app.use((req, res, next) => {
       const limited =
         req.path.startsWith("/api/v1/auth") ||
         (req.path === "/api/v1/documents" && req.method === "POST");
       return limited ? sharedLimit(req, res, next) : next();
     });
+
     if (hostedAuth) app.use(hostedAuth);
     app.use(core);
 

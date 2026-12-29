@@ -1,5 +1,6 @@
-import pg from "pg";
 import { readFileSync } from "node:fs";
+
+import pg from "pg";
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const LOCAL_DATABASE = /^\/silverstone_(test|dev)$/;
@@ -11,8 +12,10 @@ function parseDatabaseUrl(url) {
   } catch {
     throw new Error("Set SILVERSTONE_DATABASE_URL or DATABASE_URL to a valid PostgreSQL URL.");
   }
+
   if (!["postgres:", "postgresql:"].includes(target.protocol))
     throw new Error("Silverstone database URL must use PostgreSQL.");
+
   return target;
 }
 
@@ -23,10 +26,9 @@ function isLocalTarget(target) {
 export function assertLocalDatabase(url) {
   const target = parseDatabaseUrl(url);
   if (!isLocalTarget(target)) {
-    throw new Error(
-      "Local mode only permits silverstone_test or silverstone_dev on localhost.",
-    );
+    throw new Error("Local mode only permits silverstone_test or silverstone_dev on localhost.");
   }
+
   return url;
 }
 
@@ -34,6 +36,7 @@ export function assertHostedDatabase(url) {
   const target = parseDatabaseUrl(url);
   if (LOCAL_HOSTS.has(target.hostname))
     throw new Error("Hosted database mode requires a non-local PostgreSQL host.");
+
   return url;
 }
 
@@ -52,6 +55,7 @@ export function connectDatabase(url, { allowRemote = false, env = process.env } 
     const cleaned = new URL(url);
     for (const key of ["sslmode", "sslcert", "sslkey", "sslrootcert", "ssl"])
       cleaned.searchParams.delete(key);
+
     connectionString = cleaned.toString();
 
     let ca;
@@ -62,6 +66,7 @@ export function connectDatabase(url, { allowRemote = false, env = process.env } 
         throw new Error("Unable to read the database CA file.");
       }
     }
+
     ssl = { rejectUnauthorized: true, ...(ca ? { ca } : {}) };
   }
 
@@ -70,6 +75,7 @@ export function connectDatabase(url, { allowRemote = false, env = process.env } 
     max: 5,
     ...(ssl ? { ssl } : {}),
   });
+
   return {
     query: (sql, values) => pool.query(sql, values),
     async transaction(fn) {

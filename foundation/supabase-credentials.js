@@ -12,6 +12,7 @@ export function createSupabaseCredentialProvider({
 } = {}) {
   const baseUrl = normalizeBaseUrl(url);
   if (!baseUrl || !publishableKey) return null;
+
   if (typeof fetchImpl !== "function")
     throw new Error("A fetch implementation is required for Supabase Auth.");
 
@@ -41,6 +42,7 @@ export function createSupabaseCredentialProvider({
     } catch {
       // Keep provider responses out of API errors.
     }
+
     return { response, payload };
   }
 
@@ -51,43 +53,44 @@ export function createSupabaseCredentialProvider({
         "EMAIL_NOT_CONFIRMED",
         "Confirm your email before signing in. Check your inbox and spam folder.",
       );
+
     if (response.status === 429)
       return new ApiError(
         429,
         "AUTH_RATE_LIMITED",
         "Too many authentication attempts. Please wait before trying again.",
       );
+
     if (payload?.error_code === "user_already_exists")
       return new ApiError(
         409,
         "ACCOUNT_CONFLICT",
         "An account with these details already exists. Sign in or recover your password.",
       );
+
     if (payload?.error_code === "weak_password")
-      return new ApiError(
-        400,
-        "INVALID_PASSWORD",
-        "Choose a stronger password and try again.",
-      );
+      return new ApiError(400, "INVALID_PASSWORD", "Choose a stronger password and try again.");
+
     const invalid = response.status === 400 || response.status === 401;
+
     return new ApiError(
       invalid ? 401 : 503,
       invalid ? "INVALID_CREDENTIALS" : "AUTH_PROVIDER_UNAVAILABLE",
-      invalid
-        ? invalidMessage
-        : "Authentication service temporarily unavailable.",
+      invalid ? invalidMessage : "Authentication service temporarily unavailable.",
     );
   }
 
   async function request(path, body, invalidMessage) {
     const { response, payload } = await post(path, body);
     if (!response.ok) throw providerError(response, payload, invalidMessage);
+
     if (!payload?.user?.id || !payload.access_token)
       throw new ApiError(
         503,
         "AUTH_PROVIDER_UNAVAILABLE",
         "Authentication service temporarily unavailable.",
       );
+
     return {
       id: payload.user.id,
       email: String(payload.user.email || "").toLowerCase(),
@@ -110,16 +113,19 @@ export function createSupabaseCredentialProvider({
           payload,
           "Unable to create this account with those credentials.",
         );
+
       // GoTrue returns a bare user while awaiting confirmation, including obfuscated
       // users for existing accounts. Never link that ID or issue a Silverstone session.
       if ((payload?.id || payload?.user?.id) && !payload.access_token)
         return { requiresEmailConfirmation: true };
+
       if (!payload?.user?.id || !payload.access_token)
         throw new ApiError(
           503,
           "AUTH_PROVIDER_UNAVAILABLE",
           "Authentication service temporarily unavailable.",
         );
+
       return {
         id: payload.user.id,
         email: String(payload.user.email || "").toLowerCase(),
@@ -133,6 +139,7 @@ export function createSupabaseCredentialProvider({
           "AUTH_PROVIDER_UNAVAILABLE",
           "Unable to send a recovery email right now. Please try again later.",
         );
+
       return { accepted: true };
     },
   };

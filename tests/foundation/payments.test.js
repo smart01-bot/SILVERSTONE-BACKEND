@@ -1,8 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { randomUUID, createHmac, timingSafeEqual } from "node:crypto";
+
 import request from "supertest";
 import express from "express";
-import { randomUUID, createHmac, timingSafeEqual } from "node:crypto";
+
 import { embeddedDatabase } from "../../scripts/embedded.js";
 import { migrate } from "../../foundation/migrate.js";
 import { seedSynthetic, syntheticPassword } from "../../scripts/fixtures.js";
@@ -33,6 +35,7 @@ test("endpoint validation preserves agent IDs and normalizes mobile wallets", ()
     }).identifier,
     "0012345",
   );
+
   for (const identifier of ["+254743428876", "abc", "0743", "+255743428876x"])
     assert.throws(() =>
       paymentEndpoint({
@@ -41,6 +44,7 @@ test("endpoint validation preserves agent IDs and normalizes mobile wallets", ()
         identifier,
       }),
     );
+
   assert.throws(() =>
     paymentEndpoint({
       networkCode: "vodacom",
@@ -50,6 +54,7 @@ test("endpoint validation preserves agent IDs and normalizes mobile wallets", ()
     }),
   );
 });
+
 test("real requests, provider orchestration and recovery (isolated database only)", async (t) => {
   const db = await embeddedDatabase();
   t.after(() => db.close());
@@ -90,15 +95,14 @@ test("real requests, provider orchestration and recovery (isolated database only
         status: "confirmed",
       },
     verifyWebhook: async ({ rawBody, headers }) => {
-      const actual = createHmac("sha256", "test-only-key")
-        .update(rawBody)
-        .digest("hex");
+      const actual = createHmac("sha256", "test-only-key").update(rawBody).digest("hex");
       const supplied = headers["x-test-signature"] || "";
       if (
         supplied.length !== actual.length ||
         !timingSafeEqual(Buffer.from(actual), Buffer.from(supplied))
       )
         throw Error("signature");
+
       return { ...JSON.parse(rawBody), verified: true };
     },
   };
@@ -125,6 +129,7 @@ test("real requests, provider orchestration and recovery (isolated database only
         .post("/api/v1/auth/login")
         .send({ email: f[who].email, password: syntheticPassword })
     ).body.data.accessToken;
+
   app.use(core);
   const call = (who, method, path, body, key = randomUUID()) =>
     request(app)
@@ -159,20 +164,18 @@ test("real requests, provider orchestration and recovery (isolated database only
     return r.body.data;
   };
   const due = () =>
-    db.query(
-      "UPDATE ss_v1.payment_tasks SET next_at=clock_timestamp()-interval '1 second'",
-    );
+    db.query("UPDATE ss_v1.payment_tasks SET next_at=clock_timestamp()-interval '1 second'");
   const task = async (id, kind = "collect") =>
     (
-      await db.query(
-        "SELECT * FROM ss_v1.payment_tasks WHERE request_id=$1 AND kind=$2",
-        [id, kind],
-      )
+      await db.query("SELECT * FROM ss_v1.payment_tasks WHERE request_id=$1 AND kind=$2", [
+        id,
+        kind,
+      ])
     ).rows[0];
-  const current = async (id) =>
-    (await call("sub", "get", "/requests/" + id)).body.data;
+  const current = async (id) => (await call("sub", "get", "/requests/" + id)).body.data;
   let row,
     funding = randomUUID();
+
   await t.test(
     "real endpoints survive idempotent retry; outsiders and immutable changes are denied",
     async () => {
@@ -183,38 +186,18 @@ test("real requests, provider orchestration and recovery (isolated database only
       assert.equal(row.accounts.source.identifier, "+255700000001");
       assert.equal(row.accounts.destination.identifier, "0012345");
       assert.equal(row.accounts.source.verificationStatus, "unverified");
+      assert.equal((await call("sub", "post", "/requests", payload, key)).body.data.id, row.id);
       assert.equal(
-        (await call("sub", "post", "/requests", payload, key)).body.data.id,
-        row.id,
-      );
-      assert.equal(
-        (
-          await call(
-            "sub",
-            "post",
-            "/requests",
-            { ...payload, amountTzs: "999" },
-            key,
-          )
-        ).status,
+        (await call("sub", "post", "/requests", { ...payload, amountTzs: "999" }, key)).status,
         409,
       );
-      assert.equal(
-        (await call("other-sub", "get", "/requests/" + row.id)).status,
-        404,
-      );
+      assert.equal((await call("other-sub", "get", "/requests/" + row.id)).status, 404);
       await assert.rejects(
-        db.query(
-          "UPDATE ss_v1.transfer_requests SET account_snapshot='{}' WHERE id=$1",
-          [row.id],
-        ),
+        db.query("UPDATE ss_v1.transfer_requests SET account_snapshot='{}' WHERE id=$1", [row.id]),
       );
-      const response = await call(
-        "main",
-        "post",
-        `/requests/${row.id}/accept`,
-        { expectedVersion: 1 },
-      );
+      const response = await call("main", "post", `/requests/${row.id}/accept`, {
+        expectedVersion: 1,
+      });
       assert.equal(response.body.error.code, "PAYMENT_PROVIDER_UNAVAILABLE");
       assert.equal(sends.length, 0);
       assert.equal((await current(row.id)).status, "awaiting_review");
@@ -229,6 +212,7 @@ test("real requests, provider orchestration and recovery (isolated database only
       );
     },
   );
+
   await db.query(
     "INSERT INTO ss_v1.payment_funding(id,main_agent_id,provider,scope,enabled) VALUES($1,$2,$3,$4,true)",
     [funding, f.main.id, "testOnly", "agency-test"],
@@ -237,6 +221,7 @@ test("real requests, provider orchestration and recovery (isolated database only
     `INSERT INTO ss_v1.payment_routes(id,funding_id,source_network,destination_network,source_type,destination_type,max_fee_tzs,enabled) VALUES($1,$2,'vodacom','airtel','phone','agent',100,true)`,
     [randomUUID(), funding],
   );
+
   await t.test(
     "approval requires verified funding; collection confirmation precedes exactly one payout",
     async () => {
@@ -272,15 +257,13 @@ test("real requests, provider orchestration and recovery (isolated database only
       assert.equal((await current(row.id)).reservation.status, "consumed");
       await runPaymentOnce(db, providers);
       assert.equal(sends.length, 2);
-      const pool = (
-        await db.query("SELECT * FROM ss_v1.payment_funding WHERE id=$1", [
-          funding,
-        ])
-      ).rows[0];
+      const pool = (await db.query("SELECT * FROM ss_v1.payment_funding WHERE id=$1", [funding]))
+        .rows[0];
       assert.equal(String(pool.held_tzs), "0");
       assert.equal(String(pool.balance_tzs), "989900");
     },
   );
+
   await t.test(
     "raw authenticated callback wakes lookup; duplicate events and late callbacks do not pay twice",
     async () => {
@@ -289,17 +272,10 @@ test("real requests, provider orchestration and recovery (isolated database only
       const body = JSON.stringify(proof);
       const url = "/api/v1/payment-events/testOnly";
       assert.equal(
-        (
-          await request(app)
-            .post(url)
-            .set("Content-Type", "application/json")
-            .send(body)
-        ).status,
+        (await request(app).post(url).set("Content-Type", "application/json").send(body)).status,
         401,
       );
-      const signature = createHmac("sha256", "test-only-key")
-        .update(body)
-        .digest("hex");
+      const signature = createHmac("sha256", "test-only-key").update(body).digest("hex");
       for (let i = 0; i < 2; i++)
         assert.equal(
           (
@@ -311,9 +287,9 @@ test("real requests, provider orchestration and recovery (isolated database only
           ).status,
           202,
         );
+
       assert.equal(
-        (await db.query("SELECT count(*)::int n FROM ss_v1.payment_webhooks"))
-          .rows[0].n,
+        (await db.query("SELECT count(*)::int n FROM ss_v1.payment_webhooks")).rows[0].n,
         1,
       );
       await runPaymentOnce(db, providers);
@@ -321,6 +297,7 @@ test("real requests, provider orchestration and recovery (isolated database only
       assert.equal((await current(row.id)).status, "completed");
     },
   );
+
   await t.test(
     "crash after dispatch commitment only looks up; stale worker cannot finalize",
     async () => {
@@ -353,6 +330,7 @@ test("real requests, provider orchestration and recovery (isolated database only
       );
     },
   );
+
   await t.test(
     "collection mismatch cannot trigger payout and payout failure retains funding",
     async () => {
@@ -386,6 +364,7 @@ test("real requests, provider orchestration and recovery (isolated database only
       assert.equal((await current(r2.id)).reservation.status, "held");
     },
   );
+
   await t.test(
     "insufficient capacity cannot oversubscribe and cancellation before dispatch releases hold",
     async () => {
@@ -401,12 +380,8 @@ test("real requests, provider orchestration and recovery (isolated database only
       const c = await create();
       const accepted = await accept(c);
       const before = BigInt(
-        (
-          await db.query(
-            "SELECT held_tzs FROM ss_v1.payment_funding WHERE id=$1",
-            [funding],
-          )
-        ).rows[0].held_tzs,
+        (await db.query("SELECT held_tzs FROM ss_v1.payment_funding WHERE id=$1", [funding]))
+          .rows[0].held_tzs,
       );
       assert.equal(
         (
@@ -418,12 +393,8 @@ test("real requests, provider orchestration and recovery (isolated database only
       );
       assert.equal(
         BigInt(
-          (
-            await db.query(
-              "SELECT held_tzs FROM ss_v1.payment_funding WHERE id=$1",
-              [funding],
-            )
-          ).rows[0].held_tzs,
+          (await db.query("SELECT held_tzs FROM ss_v1.payment_funding WHERE id=$1", [funding]))
+            .rows[0].held_tzs,
         ),
         before - 10100n,
       );

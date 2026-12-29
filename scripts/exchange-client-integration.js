@@ -2,21 +2,19 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
+
 import { embeddedDatabase } from "./embedded.js";
 import { migrate } from "../foundation/migrate.js";
 import { createApp } from "../foundation/app.js";
 import { seedSynthetic, syntheticPassword } from "./fixtures.js";
 import { seedExchangeFixtures } from "./exchange-fixtures.js";
-import {
-  claimExchangeJob,
-  finishExchangeJob,
-} from "../foundation/exchanges.js";
-if (!process.env.SILVERSTONE_FRONTEND_PATH)
-  throw Error("Set SILVERSTONE_FRONTEND_PATH.");
-const load = (p) =>
-  import(pathToFileURL(resolve(process.env.SILVERSTONE_FRONTEND_PATH, p)));
+import { claimExchangeJob, finishExchangeJob } from "../foundation/exchanges.js";
+
+if (!process.env.SILVERSTONE_FRONTEND_PATH) throw Error("Set SILVERSTONE_FRONTEND_PATH.");
+const load = (p) => import(pathToFileURL(resolve(process.env.SILVERSTONE_FRONTEND_PATH, p)));
 const { createApiClient } = await load("src/api/client.js");
 const { createExchangeOutbox } = await load("src/api/offlineExchanges.js");
+
 const storage = () => {
   const m = new Map();
   return {
@@ -25,15 +23,19 @@ const storage = () => {
     removeItem: async (k) => m.delete(k),
   };
 };
+
 const db = await embeddedDatabase();
 await migrate(db);
 const fixtures = await seedSynthetic(db);
 await seedExchangeFixtures(db, fixtures);
+
 const server = createApp({
   db,
   secret: "isolated-client-exchange-secret-at-least32",
 }).listen(0, "127.0.0.1");
+
 await new Promise((r) => server.once("listening", r));
+
 try {
   const client = createApiClient({
     baseUrl: `http://127.0.0.1:${server.address().port}/api/v1`,
@@ -65,6 +67,7 @@ try {
           loseResponse = false;
           throw Error("Synthetic response loss after server commit");
         }
+
         return r;
       },
     };
@@ -95,10 +98,9 @@ try {
   });
   assert.equal(cancelled.reservation.status, "released");
   assert.ok(cancelled.legs.every((l) => l.status === "not_started"));
-  await assert.rejects(
-    client.call("/transfers/process", { method: "POST", body: {} }),
-    { status: 503 },
-  );
+  await assert.rejects(client.call("/transfers/process", { method: "POST", body: {} }), {
+    status: 503,
+  });
   console.log(
     "PASS: actual mobile client/outbox over HTTP: lost response/restart/same-key replay, one request/two legs, reserve, provider-blocked preparation, safe cancellation; no payment.",
   );
