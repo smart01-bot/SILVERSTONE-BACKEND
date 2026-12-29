@@ -18,7 +18,8 @@ export async function seedSynthetic(db) {
     const id = randomUUID(),
       email = `${name}@example.test`;
     await db.query(
-      `INSERT INTO ss_v1.agents(id,email,name,phone,password_hash,role,account_status,application_status)
+      `INSERT INTO ` +
+        `ss_v1.agents(id,email,name,phone,password_hash,role,account_status,application_status)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
       [id, email, name, `+25570000000${index}`, digest, role, status, application],
     );

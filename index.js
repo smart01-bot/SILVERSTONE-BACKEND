@@ -69,7 +69,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const host = process.env.HOST || (allowRemote ? "0.0.0.0" : "127.0.0.1");
     const server = app.listen(port, host, () =>
       console.log(
-        `Silverstone API listening on ${host}:${port}; payments disabled; shared rate limit ${redis.store ? "enabled" : "using local fallback"}; hosted credentials ${credentials ? "Supabase Auth" : "local"}.`,
+        `Silverstone API listening on ${host}:${port}; payments disabled; shared ` +
+          `rate limit ${redis.store ? "enabled" : "using local fallback"}; hosted ` +
+          `credentials ${credentials ? "Supabase Auth" : "local"}.`,
       ),
     );
     for (const signal of ["SIGINT", "SIGTERM"])

@@ -40,7 +40,8 @@ export function syntheticEvidenceHarness(db) {
         ).rows[0];
         const j = (
           await tx.query(
-            "SELECT *,lease_until>clock_timestamp() live FROM ss_v1.exchange_jobs WHERE id=$1 FOR UPDATE",
+            "SELECT *,lease_until>clock_timestamp() live FROM ss_v1.exchange_jobs WHERE " +
+              "id=$1 FOR UPDATE",
             [claim.id],
           )
         ).rows[0];
@@ -56,21 +57,27 @@ export function syntheticEvidenceHarness(db) {
 
         const participants = (
           await tx.query(
-            `SELECT 1 FROM ss_v1.agents s JOIN ss_v1.main_agent_assignments m ON m.sub_agent_id=s.id
-          JOIN ss_v1.agents a ON a.id=m.main_agent_id WHERE s.id=$1 AND a.id=$2 AND s.account_status='active'
-          AND a.account_status='active' AND s.application_status='approved' AND a.application_status='approved'`,
+            `SELECT 1 FROM ss_v1.agents s JOIN ss_v1.main_agent_assignments m ON ` +
+              `m.sub_agent_id=s.id
+          JOIN ss_v1.agents a ON a.id=m.main_agent_id WHERE s.id=$1 AND ` +
+              `a.id=$2 AND s.account_status='active'
+          AND a.account_status='active' AND s.application_status='approved' ` +
+              `AND a.application_status='approved'`,
             [r.sub_agent_id, r.main_agent_id],
           )
         ).rows;
         const held = (
           await tx.query(
-            "SELECT 1 FROM ss_v1.exchange_reservations WHERE request_id=$1 AND status='held' AND amount_tzs=$2",
+            "SELECT 1 FROM ss_v1.exchange_reservations WHERE request_id=$1 AND " +
+              "status='held' AND amount_tzs=$2",
             [r.id, String(r.amount_tzs)],
           )
         ).rows;
         const accounts = (
           await tx.query(
-            "SELECT id FROM ss_v1.network_accounts WHERE id IN ($1,$2,$3,$4) AND verification_status='synthetic_fixture' AND verification_source='synthetic_fixture'",
+            "SELECT id FROM ss_v1.network_accounts WHERE id IN ($1,$2,$3,$4) AND " +
+              "verification_status='synthetic_fixture' AND " +
+              "verification_source='synthetic_fixture'",
             [
               r.source_account_id,
               r.collection_account_id,
@@ -81,7 +88,8 @@ export function syntheticEvidenceHarness(db) {
         ).rows;
         const leg = (
           await tx.query(
-            "SELECT * FROM ss_v1.transaction_legs WHERE request_id=$1 AND leg_type='origin_in' FOR UPDATE",
+            "SELECT * FROM ss_v1.transaction_legs WHERE request_id=$1 AND " +
+              "leg_type='origin_in' FOR UPDATE",
             [r.id],
           )
         ).rows[0];
@@ -99,8 +107,13 @@ export function syntheticEvidenceHarness(db) {
         const attempt = (
           await tx.query(
             `INSERT INTO ss_v1.provider_attempts
-          (id,leg_id,request_id,provider,scope,reference,idempotency_key,amount_tzs,currency,network_code,from_account_id,to_account_id,claim_token)
-          VALUES($1,$2,$3,'synthetic_fixture','embedded_test',$4,$4,$5,'TZS',$6,$7,$8,$9) RETURNING *`,
+          ` +
+              (`(id,leg_id,request_id,provider,scope,reference,` +
+                `idempotency_key,amount_tzs,currency,network_code,` +
+                `from_account_id,to_account_id,claim_token)
+          `) +
+              `VALUES($1,$2,$3,'synthetic_fixture','embedded_test',$4,$4,$5,'TZS',$6,$7,$8,$9) ` +
+              `RETURNING *`,
             [
               id,
               leg.id,
@@ -120,15 +133,21 @@ export function syntheticEvidenceHarness(db) {
         );
         await tx.query("UPDATE ss_v1.transaction_legs SET status='unknown' WHERE id=$1", [leg.id]);
         await tx.query(
-          "UPDATE ss_v1.transfer_requests SET status='needs_attention',version=version+1 WHERE id=$1",
+          "UPDATE ss_v1.transfer_requests SET " +
+            "status='needs_attention',version=version+1 WHERE id=$1",
           [r.id],
         );
         await tx.query(
-          "UPDATE ss_v1.exchange_jobs SET status='reconciliation',claim_token=NULL,lease_until=NULL,last_error='SYNTHETIC_EVIDENCE_ONLY' WHERE id=$1",
+          "UPDATE ss_v1.exchange_jobs SET " +
+            ("status='reconciliation',claim_token=NULL,lease_until=NULL," +
+              "last_error='SYNTHETIC_EVIDENCE_ONLY' ") +
+            "WHERE id=$1",
           [j.id],
         );
         await tx.query(
-          "INSERT INTO ss_v1.exchange_history(request_id,event,reason) VALUES($1,'synthetic_attempt_prepared','Synthetic fixture only; no provider called. Reservation retained; actual settlement unverified.')",
+          "INSERT INTO ss_v1.exchange_history(request_id,event,reason) " +
+            "VALUES($1,'synthetic_attempt_prepared','Synthetic fixture only; no provider " +
+            "called. Reservation retained; actual settlement unverified.')",
           [r.id],
         );
 
@@ -173,7 +192,8 @@ export function syntheticEvidenceHarness(db) {
         );
         const row = (
           await tx.query(
-            "SELECT * FROM ss_v1.provider_event_inbox WHERE provider=$1 AND scope=$2 AND event_key=$3",
+            "SELECT * FROM ss_v1.provider_event_inbox WHERE provider=$1 AND scope=$2 AND " +
+              "event_key=$3",
             [event.provider, event.scope, event.eventKey],
           )
         ).rows[0];
@@ -228,7 +248,8 @@ export function syntheticEvidenceHarness(db) {
                 [a.id],
               )
             ).rows[0].status;
-            // No clock/order guarantee is assumed. A reversal dominates; terminal contradictions require review.
+            // No clock/order guarantee is assumed. A reversal dominates; terminal contradictions
+            // require review.
             let next = state;
             disposition = "ignored";
             reason = "DUPLICATE_OR_OLDER_EVIDENCE";
@@ -252,7 +273,8 @@ export function syntheticEvidenceHarness(db) {
             if (disposition === "applied") {
               reason = "SYNTHETIC_EVIDENCE_ONLY";
               await tx.query(
-                "UPDATE ss_v1.provider_evidence_state SET status=$2,updated_at=now() WHERE attempt_id=$1",
+                "UPDATE ss_v1.provider_evidence_state SET status=$2,updated_at=now() WHERE " +
+                  "attempt_id=$1",
                 [a.id, next],
               );
 
@@ -270,7 +292,8 @@ export function syntheticEvidenceHarness(db) {
 
             if (["applied", "conflict"].includes(disposition))
               await tx.query(
-                "INSERT INTO ss_v1.exchange_history(request_id,event,reason) VALUES($1,'synthetic_evidence',$2)",
+                "INSERT INTO ss_v1.exchange_history(request_id,event,reason) " +
+                  "VALUES($1,'synthetic_evidence',$2)",
                 [
                   a.request_id,
                   `Synthetic ${p.status}: ${disposition}. No actual settlement or hold release.`,
@@ -281,7 +304,9 @@ export function syntheticEvidenceHarness(db) {
 
         return (
           await tx.query(
-            "INSERT INTO ss_v1.provider_event_results(event_id,attempt_id,disposition,reason) VALUES($1,$2,$3,$4) RETURNING *",
+            "INSERT INTO " +
+              "ss_v1.provider_event_results(event_id,attempt_id,disposition,reason) " +
+              "VALUES($1,$2,$3,$4) RETURNING *",
             [eventId, a?.id || null, disposition, reason],
           )
         ).rows[0];

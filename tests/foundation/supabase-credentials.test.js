@@ -14,17 +14,20 @@ const provider = (payload, status = 200) =>
     }),
   });
 
-test("signup handles bare confirmation users without treating their IDs as authenticated", async () => {
-  for (const payload of [
-    { id: "unconfirmed" },
-    { id: "obfuscated-existing", identities: [] },
-    { user: { id: "unconfirmed" }, session: null },
-  ]) {
-    assert.deepEqual(await provider(payload).signUp("agent@example.test", "synthetic-password"), {
-      requiresEmailConfirmation: true,
-    });
-  }
-});
+test(
+  "signup handles bare confirmation users without treating their IDs as " + "authenticated",
+  async () => {
+    for (const payload of [
+      { id: "unconfirmed" },
+      { id: "obfuscated-existing", identities: [] },
+      { user: { id: "unconfirmed" }, session: null },
+    ]) {
+      assert.deepEqual(await provider(payload).signUp("agent@example.test", "synthetic-password"), {
+        requiresEmailConfirmation: true,
+      });
+    }
+  },
+);
 
 test("only session responses yield an authenticated identity", async () => {
   const p = provider({

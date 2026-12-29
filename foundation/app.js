@@ -185,8 +185,10 @@ export function createApp({ db, secret, rateLimit = 30, providers = paymentProvi
     const { limit, cursor } = pageArgs(req);
     const rows = (
       await db.query(
-        `SELECT a.*, m.main_agent_id FROM ss_v1.agents a JOIN ss_v1.main_agent_assignments m ON m.sub_agent_id=a.id
-      WHERE m.main_agent_id=$1 AND ($2::uuid IS NULL OR a.id>$2) ORDER BY a.id LIMIT $3`,
+        `SELECT a.*, m.main_agent_id FROM ss_v1.agents a JOIN ` +
+          `ss_v1.main_agent_assignments m ON m.sub_agent_id=a.id
+      WHERE m.main_agent_id=$1 AND ($2::uuid IS NULL OR a.id>$2) ORDER BY ` +
+          `a.id LIMIT $3`,
         [req.agent.id, cursor, limit + 1],
       )
     ).rows;

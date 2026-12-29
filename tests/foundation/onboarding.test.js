@@ -297,7 +297,11 @@ test("onboarding journey and security boundaries", async (t) => {
     // Separate synthetic submitted applicant, never rewrite immutable history.
     const id = randomUUID();
     await db.query(
-      `INSERT INTO ss_v1.agents(id,email,name,phone,password_hash,application_status) SELECT $1,'rejected@example.test','Reject fixture','+255700000099',password_hash,'submitted' FROM ss_v1.agents WHERE id=$2`,
+      `INSERT INTO ` +
+        `ss_v1.agents(id,email,name,phone,password_hash,application_status) SELECT ` +
+        `$1,'rejected@example.test','Reject ` +
+        `fixture','+255700000099',password_hash,'submitted' FROM ss_v1.agents WHERE ` +
+        `id=$2`,
       [id, f.pending.id],
     );
     await db.query(
@@ -305,7 +309,9 @@ test("onboarding journey and security boundaries", async (t) => {
       [id, f.main.id],
     );
     await db.query(
-      "INSERT INTO ss_v1.application_revisions(id,agent_id,version,data,phone_source) VALUES($1,$2,1,'{}','synthetic_fixture')",
+      "INSERT INTO " +
+        "ss_v1.application_revisions(id,agent_id,version,data,phone_source) " +
+        "VALUES($1,$2,1,'{}','synthetic_fixture')",
       [randomUUID(), id],
     );
     const login = await request(app)
@@ -341,7 +347,8 @@ test("additive onboarding upgrade preserves Phase 1 accounts and sessions", asyn
     "utf8",
   );
   await db.query(
-    "CREATE SCHEMA ss_v1; CREATE TABLE ss_v1.schema_migrations(name text PRIMARY KEY,checksum text NOT NULL,applied_at timestamptz NOT NULL DEFAULT now());",
+    "CREATE SCHEMA ss_v1; CREATE TABLE ss_v1.schema_migrations(name text PRIMARY " +
+      "KEY,checksum text NOT NULL,applied_at timestamptz NOT NULL DEFAULT now());",
   );
   await db.query(sql);
   await db.query("INSERT INTO ss_v1.schema_migrations(name,checksum) VALUES($1,$2)", [

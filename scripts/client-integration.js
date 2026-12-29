@@ -48,7 +48,8 @@ try {
   assert.equal((await client.restore()).id, account.id);
   await client.logout();
   console.log(
-    "PASS: actual frontend client → HTTP Express → PostgreSQL register/login/me/pending restriction/restore/logout.",
+    "PASS: actual frontend client → HTTP Express → PostgreSQL " +
+      "register/login/me/pending restriction/restore/logout.",
   );
 } finally {
   await new Promise((resolve) => server.close(resolve));

@@ -31,5 +31,6 @@ await visit(new URL("../index.js", import.meta.url));
 await import("../index.js");
 
 console.log(
-  `Syntax: ${paths.length} files. Active server import graph: ${visited.size} files. Import caused no startup.`,
+  `Syntax: ${paths.length} files. Active server import graph: ${visited.size} ` +
+    `files. Import caused no startup.`,
 );

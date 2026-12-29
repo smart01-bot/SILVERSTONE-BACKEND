@@ -9,7 +9,13 @@ import { findAgent, agentDTO } from "./models.js";
 const issuer = "silverstone-api";
 const audience = "silverstone-mobile";
 const hash = (token) => createHash("sha256").update(token).digest("hex");
-const options = { algorithm: "HS256", issuer, audience, expiresIn: "15m" };
+
+const options = {
+  algorithm: "HS256",
+  issuer,
+  audience,
+  expiresIn: "15m",
+};
 
 export function authentication(db, secret) {
   if (typeof secret !== "string" || secret.length < 32)
@@ -102,7 +108,8 @@ export function authentication(db, secret) {
 
       const session = (
         await db.query(
-          "SELECT * FROM ss_v1.sessions WHERE id::text=$1 AND agent_id::text=$2 AND revoked_at IS NULL AND expires_at>now()",
+          "SELECT * FROM ss_v1.sessions WHERE id::text=$1 AND agent_id::text=$2 AND " +
+            "revoked_at IS NULL AND expires_at>now()",
           [claims.sid, claims.sub],
         )
       ).rows[0];

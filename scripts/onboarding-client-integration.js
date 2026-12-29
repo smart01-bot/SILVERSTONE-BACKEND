@@ -60,7 +60,12 @@ try {
       (
         await applicant.call("/documents", {
           method: "POST",
-          body: { kind, name: kind + ".png", mime: "image/png", base64 },
+          body: {
+            kind,
+            name: kind + ".png",
+            mime: "image/png",
+            base64,
+          },
         })
       ).id,
     );
@@ -121,7 +126,9 @@ try {
   });
   assert.equal((await applicant.call("/applications/me")).revisions.length, 2);
   console.log(
-    "PASS: actual mobile client and wizard mapping over HTTP: draft/restore/upload/submit/correction/resubmit/approval/access; payments disabled. PIN device behavior is not exercised.",
+    "PASS: actual mobile client and wizard mapping over HTTP: " +
+      "draft/restore/upload/submit/correction/resubmit/approval/access; payments " +
+      "disabled. PIN device behavior is not exercised.",
   );
 } finally {
   await new Promise((r) => server.close(r));

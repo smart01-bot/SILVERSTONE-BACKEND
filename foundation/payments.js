@@ -101,8 +101,10 @@ export async function reservePayment(tx, row, providers = paymentProviders) {
   const routes = (
     await tx.query(
       `SELECT p.*, f.provider,f.scope,f.main_agent_id FROM ss_v1.payment_routes p
-    JOIN ss_v1.payment_funding f ON f.id=p.funding_id WHERE f.main_agent_id=$1 AND f.enabled AND p.enabled
-    AND p.source_network=$2 AND p.destination_network=$3 AND p.source_type=$4 AND p.destination_type=$5
+    JOIN ss_v1.payment_funding f ON f.id=p.funding_id WHERE ` +
+        `f.main_agent_id=$1 AND f.enabled AND p.enabled
+    AND p.source_network=$2 AND p.destination_network=$3 AND ` +
+        `p.source_type=$4 AND p.destination_type=$5
     ORDER BY p.id FOR SHARE OF p`,
       [
         row.main_agent_id,
@@ -145,7 +147,8 @@ export async function reservePayment(tx, row, providers = paymentProviders) {
     );
 
   await tx.query(
-    "INSERT INTO ss_v1.payment_holds(request_id,funding_id,amount_tzs,status) VALUES($1,$2,$3,'held')",
+    "INSERT INTO ss_v1.payment_holds(request_id,funding_id,amount_tzs,status) " +
+      "VALUES($1,$2,$3,'held')",
     [row.id, route.funding_id, String(reserve)],
   );
   const terms = {
@@ -156,7 +159,8 @@ export async function reservePayment(tx, row, providers = paymentProviders) {
     maxFeeTzs: String(route.max_fee_tzs),
   };
   await tx.query(
-    `INSERT INTO ss_v1.payment_tasks(id,request_id,kind,provider,scope,terms) VALUES($1,$2,'collect',$3,$4,$5)`,
+    `INSERT INTO ss_v1.payment_tasks(id,request_id,kind,provider,scope,terms) ` +
+      `VALUES($1,$2,'collect',$3,$4,$5)`,
     [randomUUID(), row.id, route.provider, route.scope, JSON.stringify(terms)],
   );
 }
@@ -186,14 +190,16 @@ async function release(tx, requestId, consumed) {
     )
   ).rows[0];
   if (!h) throw conflict("RESERVATION_MISSING", "Payment reservation requires reconciliation.");
-  // Consume the entire fee ceiling conservatively. Only a verified balance refresh recovers the unused part.
+  // Consume the entire fee ceiling conservatively. Only a verified balance refresh recovers the
+  // unused part.
   await tx.query(
     "UPDATE ss_v1.payment_funding SET held_tzs=held_tzs-$2,balance_tzs=balance_tzs-$3 WHERE id=$1",
     [h.funding_id, String(h.amount_tzs), consumed ? String(h.amount_tzs) : "0"],
   );
 }
 
-// Funding is server provisioned, scoped to the agency and refreshed only via authenticated provider balance.
+// Funding is server provisioned, scoped to the agency and refreshed only via authenticated
+// provider balance.
 export async function refreshFunding(db, id, providers = paymentProviders) {
   return db.transaction(async (tx) => {
     const f = (await tx.query("SELECT * FROM ss_v1.payment_funding WHERE id=$1 FOR UPDATE", [id]))
@@ -247,9 +253,14 @@ async function participantsReady(tx, row) {
 export async function claimPayment(db, providers = paymentProviders) {
   return db.transaction(async (tx) => {
     const candidate = (
-      await tx.query(`SELECT r.* FROM ss_v1.transfer_requests r JOIN ss_v1.payment_tasks t ON t.request_id=r.id
-      WHERE (t.status IN ('ready','pending') OR t.verification_due) AND t.next_at<=clock_timestamp()
-      AND (t.lease_until IS NULL OR t.lease_until<clock_timestamp()) ORDER BY t.next_at,t.id LIMIT 1`)
+      await tx.query(
+        `SELECT r.* FROM ss_v1.transfer_requests r JOIN ss_v1.payment_tasks t ON ` +
+          `t.request_id=r.id
+      WHERE (t.status IN ('ready','pending') OR t.verification_due) AND ` +
+          `t.next_at<=clock_timestamp()
+      AND (t.lease_until IS NULL OR t.lease_until<clock_timestamp()) ORDER ` +
+          `BY t.next_at,t.id LIMIT 1`,
+      )
     ).rows[0];
     if (!candidate) return null;
     const ready = await participantsReady(tx, candidate);
@@ -262,8 +273,10 @@ export async function claimPayment(db, providers = paymentProviders) {
     const task = (
       await tx.query(
         `SELECT * FROM ss_v1.payment_tasks WHERE request_id=$1
-      AND (status IN ('ready','pending') OR verification_due) AND next_at<=clock_timestamp()
-      AND (lease_until IS NULL OR lease_until<clock_timestamp()) ORDER BY next_at,id LIMIT 1 FOR UPDATE`,
+      AND (status IN ('ready','pending') OR verification_due) AND ` +
+          `next_at<=clock_timestamp()
+      AND (lease_until IS NULL OR lease_until<clock_timestamp()) ORDER BY ` +
+          `next_at,id LIMIT 1 FOR UPDATE`,
         [r.id],
       )
     ).rows[0];
@@ -271,7 +284,8 @@ export async function claimPayment(db, providers = paymentProviders) {
     const adapter = configuredProvider(providers, task.provider);
     if (!adapter) {
       await tx.query(
-        "UPDATE ss_v1.payment_tasks SET next_at=clock_timestamp()+interval '60 seconds',last_code='PROVIDER_UNAVAILABLE' WHERE id=$1",
+        "UPDATE ss_v1.payment_tasks SET next_at=clock_timestamp()+interval '60 " +
+          "seconds',last_code='PROVIDER_UNAVAILABLE' WHERE id=$1",
         [task.id],
       );
       return null;
@@ -298,7 +312,8 @@ export async function claimPayment(db, providers = paymentProviders) {
 
       const funding = (
         await tx.query(
-          `SELECT f.enabled,h.status FROM ss_v1.payment_holds h JOIN ss_v1.payment_funding f ON f.id=h.funding_id WHERE h.request_id=$1`,
+          `SELECT f.enabled,h.status FROM ss_v1.payment_holds h JOIN ` +
+            `ss_v1.payment_funding f ON f.id=h.funding_id WHERE h.request_id=$1`,
           [r.id],
         )
       ).rows[0];
@@ -313,14 +328,16 @@ export async function claimPayment(db, providers = paymentProviders) {
           allowed &&
           (
             await tx.query(
-              "SELECT 1 FROM ss_v1.payment_tasks WHERE request_id=$1 AND kind='collect' AND status='confirmed'",
+              "SELECT 1 FROM ss_v1.payment_tasks WHERE request_id=$1 AND kind='collect' " +
+                "AND status='confirmed'",
               [r.id],
             )
           ).rows.length === 1;
 
       if (!allowed) {
         await tx.query(
-          "UPDATE ss_v1.payment_tasks SET next_at=clock_timestamp()+interval '60 seconds',last_code='EXECUTION_PAUSED' WHERE id=$1",
+          "UPDATE ss_v1.payment_tasks SET next_at=clock_timestamp()+interval '60 " +
+            "seconds',last_code='EXECUTION_PAUSED' WHERE id=$1",
           [task.id],
         );
         return null;
@@ -329,8 +346,12 @@ export async function claimPayment(db, providers = paymentProviders) {
 
     const token = randomUUID();
     await tx.query(
-      `UPDATE ss_v1.payment_tasks SET claim_token=$2,lease_until=clock_timestamp()+interval '45 seconds',
-      dispatched_at=coalesce(dispatched_at,clock_timestamp()),checks=checks+1,verification_due=false WHERE id=$1`,
+      `UPDATE ss_v1.payment_tasks SET ` +
+        `claim_token=$2,lease_until=clock_timestamp()+interval '45 seconds',
+      ` +
+        (`dispatched_at=coalesce(dispatched_at,clock_timestamp()),` +
+          `checks=checks+1,verification_due=false `) +
+        `WHERE id=$1`,
       [task.id, token],
     );
     await event(tx, task.id, lookupOnly ? "lookup_claimed" : "dispatch_committed");
@@ -368,14 +389,16 @@ export async function finishPayment(db, claim, result) {
     ]);
     const task = (
       await tx.query(
-        "SELECT *,lease_until>clock_timestamp() AS lease_valid FROM ss_v1.payment_tasks WHERE id=$1 FOR UPDATE",
+        "SELECT *,lease_until>clock_timestamp() AS lease_valid FROM " +
+          "ss_v1.payment_tasks WHERE id=$1 FOR UPDATE",
         [claim.id],
       )
     ).rows[0];
     if (!task || task.claim_token !== claim.claim_token || !task.lease_valid) return false;
     let status = "pending",
       code = "AWAITING_VERIFICATION";
-    // Only authenticated status lookup may settle. A submission response/callback alone never settles money.
+    // Only authenticated status lookup may settle. A submission response/callback alone never
+    // settles money.
     if (claim.lookupOnly) {
       if (!matches(result, task)) {
         status = "attention";
@@ -424,8 +447,10 @@ export async function finishPayment(db, claim, result) {
     }
 
     await tx.query(
-      `UPDATE ss_v1.payment_tasks SET status=$2,last_code=$3,claim_token=NULL,lease_until=NULL,
-      next_at=clock_timestamp()+interval '15 seconds',provider_reference=coalesce(provider_reference,$4) WHERE id=$1`,
+      `UPDATE ss_v1.payment_tasks SET ` +
+        `status=$2,last_code=$3,claim_token=NULL,lease_until=NULL,
+      next_at=clock_timestamp()+interval '15 ` +
+        `seconds',provider_reference=coalesce(provider_reference,$4) WHERE id=$1`,
       [task.id, status, code, matches(result, task) ? result.providerReference : null],
     );
     await event(tx, task.id, "provider_observation", {
@@ -553,7 +578,8 @@ export function mountPaymentWebhooks(app, db, providers = paymentProviders) {
         );
         const existing = (
           await tx.query(
-            "SELECT payload_hash,task_id FROM ss_v1.payment_webhooks WHERE provider=$1 AND scope=$2 AND event_id=$3",
+            "SELECT payload_hash,task_id FROM ss_v1.payment_webhooks WHERE provider=$1 " +
+              "AND scope=$2 AND event_id=$3",
             [task.provider, task.scope, proof.eventId],
           )
         ).rows[0];
@@ -562,7 +588,8 @@ export function mountPaymentWebhooks(app, db, providers = paymentProviders) {
 
         if (inserted.rows.length) {
           await tx.query(
-            "UPDATE ss_v1.payment_tasks SET verification_due=true,next_at=clock_timestamp() WHERE id=$1",
+            "UPDATE ss_v1.payment_tasks SET " +
+              "verification_due=true,next_at=clock_timestamp() WHERE id=$1",
             [task.id],
           );
           await event(tx, task.id, "verified_callback_received");

@@ -12,11 +12,23 @@ const ready = (a) =>
   a?.role === "main-agent" && a.account_status === "active" && a.application_status === "approved";
 
 const iso = (value) => (value ? new Date(value).toISOString() : null);
-const unresolved = `r.status='needs_attention' OR EXISTS(SELECT 1 FROM ss_v1.transaction_legs l WHERE l.request_id=r.id AND l.status='unknown') OR EXISTS(SELECT 1 FROM ss_v1.provider_evidence_state p JOIN ss_v1.provider_attempts a ON a.id=p.attempt_id WHERE a.request_id=r.id AND p.reconciliation_required)`;
+
+const unresolved =
+  `r.status='needs_attention' OR EXISTS(SELECT 1 FROM ss_v1.transaction_legs l ` +
+  `WHERE l.request_id=r.id AND l.status='unknown') OR EXISTS(SELECT 1 FROM ` +
+  `ss_v1.provider_evidence_state p JOIN ss_v1.provider_attempts a ON ` +
+  `a.id=p.attempt_id WHERE a.request_id=r.id AND p.reconciliation_required)`;
 
 // Stored responsibility is separate from currently usable authority.
 const eligibleOwner = (field) =>
-  `EXISTS(SELECT 1 FROM ss_v1.agents o WHERE o.id=${field} AND o.role='main-agent' AND o.account_status='active' AND o.application_status='approved' AND EXISTS(SELECT 1 FROM ss_v1.operations_grants g WHERE g.actor_id=o.id AND g.main_agent_id=r.main_agent_id AND g.capability='cases.own' AND g.revoked_at IS NULL) AND EXISTS(SELECT 1 FROM ss_v1.operations_grants g WHERE g.actor_id=o.id AND g.main_agent_id=r.main_agent_id AND g.capability='cases.read' AND g.revoked_at IS NULL))`;
+  `EXISTS(SELECT 1 FROM ss_v1.agents o WHERE o.id=${field} AND ` +
+  `o.role='main-agent' AND o.account_status='active' AND ` +
+  `o.application_status='approved' AND EXISTS(SELECT 1 FROM ` +
+  `ss_v1.operations_grants g WHERE g.actor_id=o.id AND ` +
+  `g.main_agent_id=r.main_agent_id AND g.capability='cases.own' AND ` +
+  `g.revoked_at IS NULL) AND EXISTS(SELECT 1 FROM ss_v1.operations_grants g ` +
+  `WHERE g.actor_id=o.id AND g.main_agent_id=r.main_agent_id AND ` +
+  `g.capability='cases.read' AND g.revoked_at IS NULL))`;
 
 function reason(value) {
   if (typeof value !== "string" || value.trim().length < 3 || value.length > 1000)
@@ -46,7 +58,8 @@ async function authorize(tx, actor, scope, capability) {
 
   const grant = (
     await tx.query(
-      "SELECT 1 FROM ss_v1.operations_grants WHERE actor_id=$1 AND main_agent_id=$2 AND capability=$3 AND revoked_at IS NULL FOR SHARE",
+      "SELECT 1 FROM ss_v1.operations_grants WHERE actor_id=$1 AND " +
+        "main_agent_id=$2 AND capability=$3 AND revoked_at IS NULL FOR SHARE",
       [actor, scope, capability],
     )
   ).rows;
@@ -67,7 +80,9 @@ async function scopedRequest(tx, scope, id) {
 
 async function audit(tx, scope, requestId, actor, event, why, details = {}) {
   await tx.query(
-    "INSERT INTO ss_v1.operations_events(main_agent_id,request_id,actor_id,event,reason,details) VALUES($1,$2,$3,$4,$5,$6)",
+    "INSERT INTO " +
+      "ss_v1.operations_events(main_agent_id,request_id,actor_id,event,reason,details) " +
+      "VALUES($1,$2,$3,$4,$5,$6)",
     [scope, requestId, actor, event, why, JSON.stringify(details)],
   );
 }
@@ -108,7 +123,8 @@ export function mountOperations(app, db) {
     if (req.agent.role !== "main-agent") throw missing();
     const rows = (
       await db.query(
-        "SELECT main_agent_id,capability FROM ss_v1.operations_grants WHERE actor_id=$1 AND revoked_at IS NULL ORDER BY main_agent_id,capability",
+        "SELECT main_agent_id,capability FROM ss_v1.operations_grants WHERE " +
+          "actor_id=$1 AND revoked_at IS NULL ORDER BY main_agent_id,capability",
         [req.agent.id],
       )
     ).rows;
@@ -152,7 +168,12 @@ export function mountOperations(app, db) {
 
       const rows = (
         await tx.query(
-          `SELECT r.*,c.owner_id,c.backup_id,c.due_at,c.version AS case_version, ${eligibleOwner("c.owner_id")} AS owner_available, ${eligibleOwner("c.backup_id")} AS backup_available FROM ss_v1.transfer_requests r LEFT JOIN ss_v1.exception_cases c ON c.request_id=r.id WHERE r.main_agent_id=$1 AND r.queue_sequence>$2 AND (${unresolved}) ORDER BY r.queue_sequence LIMIT $3`,
+          `SELECT r.*,c.owner_id,c.backup_id,c.due_at,c.version AS ` +
+            `case_version, ${eligibleOwner("c.owner_id")} AS ` +
+            `owner_available, ${eligibleOwner("c.backup_id")} AS backup_available FROM ` +
+            `ss_v1.transfer_requests r LEFT JOIN ss_v1.exception_cases c ON ` +
+            `c.request_id=r.id WHERE r.main_agent_id=$1 AND r.queue_sequence>$2 AND ` +
+            `(${unresolved}) ORDER BY r.queue_sequence LIMIT $3`,
           [req.params.scopeId, cursor, limit + 1],
         )
       ).rows;
@@ -189,19 +210,28 @@ export function mountOperations(app, db) {
     run("cases.read", async (tx, req) => {
       const row = (
         await tx.query(
-          `SELECT count(*)::int AS unresolved_count, count(*) FILTER(WHERE NOT (${eligibleOwner("c.owner_id")}))::int AS unassigned_count, count(*) FILTER(WHERE c.due_at<=clock_timestamp())::int AS escalation_due_count, min(r.created_at) AS oldest_created_at FROM ss_v1.transfer_requests r LEFT JOIN ss_v1.exception_cases c ON c.request_id=r.id WHERE r.main_agent_id=$1 AND (${unresolved})`,
+          `SELECT count(*)::int AS unresolved_count, count(*) FILTER(WHERE NOT ` +
+            `(${eligibleOwner("c.owner_id")}))::int AS unassigned_count, count(*) ` +
+            `FILTER(WHERE c.due_at<=clock_timestamp())::int AS escalation_due_count, ` +
+            `min(r.created_at) AS oldest_created_at FROM ss_v1.transfer_requests r LEFT ` +
+            `JOIN ss_v1.exception_cases c ON c.request_id=r.id WHERE r.main_agent_id=$1 ` +
+            `AND (${unresolved})`,
           [req.params.scopeId],
         )
       ).rows[0];
       const held = (
         await tx.query(
-          "SELECT coalesce(sum(h.amount_tzs),0)::text AS amount FROM ss_v1.exchange_reservations h JOIN ss_v1.transfer_requests r ON r.id=h.request_id WHERE r.main_agent_id=$1 AND h.status='held'",
+          "SELECT coalesce(sum(h.amount_tzs),0)::text AS amount FROM " +
+            "ss_v1.exchange_reservations h JOIN ss_v1.transfer_requests r ON " +
+            "r.id=h.request_id WHERE r.main_agent_id=$1 AND h.status='held'",
           [req.params.scopeId],
         )
       ).rows[0].amount;
       const expired = (
         await tx.query(
-          "SELECT count(*)::int n FROM ss_v1.exchange_jobs j JOIN ss_v1.transfer_requests r ON r.id=j.request_id WHERE r.main_agent_id=$1 AND j.status='claimed' AND j.lease_until<=clock_timestamp()",
+          "SELECT count(*)::int n FROM ss_v1.exchange_jobs j JOIN " +
+            "ss_v1.transfer_requests r ON r.id=j.request_id WHERE r.main_agent_id=$1 AND " +
+            "j.status='claimed' AND j.lease_until<=clock_timestamp()",
           [req.params.scopeId],
         )
       ).rows[0].n;
@@ -228,7 +258,13 @@ export function mountOperations(app, db) {
     run("cases.manage", async (tx, req) => ({
       data: (
         await tx.query(
-          "SELECT a.id,a.name FROM ss_v1.operations_grants g JOIN ss_v1.agents a ON a.id=g.actor_id WHERE g.main_agent_id=$1 AND g.capability='cases.own' AND g.revoked_at IS NULL AND a.role='main-agent' AND a.account_status='active' AND a.application_status='approved' AND EXISTS(SELECT 1 FROM ss_v1.operations_grants v WHERE v.actor_id=a.id AND v.main_agent_id=g.main_agent_id AND v.capability='cases.read' AND v.revoked_at IS NULL) ORDER BY a.id",
+          "SELECT a.id,a.name FROM ss_v1.operations_grants g JOIN ss_v1.agents a ON " +
+            "a.id=g.actor_id WHERE g.main_agent_id=$1 AND g.capability='cases.own' AND " +
+            "g.revoked_at IS NULL AND a.role='main-agent' AND a.account_status='active' " +
+            "AND a.application_status='approved' AND EXISTS(SELECT 1 FROM " +
+            "ss_v1.operations_grants v WHERE v.actor_id=a.id AND " +
+            "v.main_agent_id=g.main_agent_id AND v.capability='cases.read' AND " +
+            "v.revoked_at IS NULL) ORDER BY a.id",
           [req.params.scopeId],
         )
       ).rows,
@@ -277,7 +313,11 @@ export function mountOperations(app, db) {
       }
 
       await tx.query(
-        "INSERT INTO ss_v1.exception_cases(request_id,owner_id,backup_id,due_at,version) VALUES($1,$2,$3,$4,1) ON CONFLICT(request_id) DO UPDATE SET owner_id=$2,backup_id=$3,due_at=$4,version=ss_v1.exception_cases.version+1,updated_at=now()",
+        "INSERT INTO " +
+          "ss_v1.exception_cases(request_id,owner_id,backup_id,due_at,version) " +
+          "VALUES($1,$2,$3,$4,1) ON CONFLICT(request_id) DO UPDATE SET " +
+          ("owner_id=$2,backup_id=$3,due_at=$4," +
+            "version=ss_v1.exception_cases.version+1,updated_at=now()"),
         [r.id, ownerId, backupId, dueAt],
       );
       await audit(tx, r.main_agent_id, r.id, req.agent.id, "case_assigned", why, {
@@ -346,7 +386,11 @@ export function mountOperations(app, db) {
       if (r.version !== req.body.expectedVersion) throw conflict();
       const row = (
         await tx.query(
-          "UPDATE ss_v1.operations_controls SET requests_paused=$2,acceptance_paused=$3,preparation_paused=$4,version=version+1,reason=$5,changed_by=$6,changed_at=now() WHERE main_agent_id=$1 RETURNING *",
+          "UPDATE ss_v1.operations_controls SET " +
+            ("requests_paused=$2,acceptance_paused=$3," +
+              "preparation_paused=$4,version=version+1,reason=$5," +
+              "changed_by=$6,changed_at=now() ") +
+            "WHERE main_agent_id=$1 RETURNING *",
           [
             r.main_agent_id,
             req.body.requestsPaused,
@@ -375,13 +419,15 @@ export function mountOperations(app, db) {
       const r = await scopedRequest(tx, req.params.scopeId, req.params.id);
       const legs = (
         await tx.query(
-          "SELECT id,leg_type,status FROM ss_v1.transaction_legs WHERE request_id=$1 ORDER BY leg_type",
+          "SELECT id,leg_type,status FROM ss_v1.transaction_legs WHERE request_id=$1 " +
+            "ORDER BY leg_type",
           [r.id],
         )
       ).rows;
       const observations = (
         await tx.query(
-          "SELECT * FROM ss_v1.reconciliation_observations WHERE request_id=$1 ORDER BY created_at,id",
+          "SELECT * FROM ss_v1.reconciliation_observations WHERE request_id=$1 ORDER " +
+            "BY created_at,id",
           [r.id],
         )
       ).rows;
@@ -463,7 +509,8 @@ export function mountOperations(app, db) {
         new Date(b.observedAt) > new Date()
       )
         throw invalid(
-          "Provide a bounded statement reference, leg/account IDs, exact amount and past observation time.",
+          "Provide a bounded statement reference, leg/account IDs, exact amount and " +
+            "past observation time.",
         );
 
       const r = await scopedRequest(tx, req.params.scopeId, req.params.id);
@@ -476,7 +523,8 @@ export function mountOperations(app, db) {
       if (!leg) throw missing();
       const previous = (
         await tx.query(
-          "SELECT * FROM ss_v1.reconciliation_observations WHERE request_id=$1 AND leg_id=$2 AND source=$3 AND reference=$4",
+          "SELECT * FROM ss_v1.reconciliation_observations WHERE request_id=$1 AND " +
+            "leg_id=$2 AND source=$3 AND reference=$4",
           [r.id, b.legId, b.source, b.reference],
         )
       ).rows[0];
@@ -512,7 +560,11 @@ export function mountOperations(app, db) {
         b.toAccountId === (origin ? r.collection_account_id : r.destination_account_id);
       const id = randomUUID();
       await tx.query(
-        "INSERT INTO ss_v1.reconciliation_observations(id,request_id,leg_id,actor_id,source,reference,amount_tzs,currency,from_account_id,to_account_id,matches_terms,observed_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",
+        "INSERT INTO " +
+          ("ss_v1.reconciliation_observations(id,request_id,leg_id," +
+            "actor_id,source,reference,amount_tzs,currency," +
+            "from_account_id,to_account_id,matches_terms,observed_at) ") +
+          "VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",
         [
           id,
           r.id,
@@ -562,7 +614,8 @@ export function mountOperations(app, db) {
 
       const rows = (
         await tx.query(
-          "SELECT * FROM ss_v1.operations_events WHERE main_agent_id=$1 AND id>$2 ORDER BY id LIMIT $3",
+          "SELECT * FROM ss_v1.operations_events WHERE main_agent_id=$1 AND id>$2 " +
+            "ORDER BY id LIMIT $3",
           [req.params.scopeId, cursor, limit + 1],
         )
       ).rows;

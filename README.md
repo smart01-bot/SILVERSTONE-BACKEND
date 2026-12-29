@@ -1,6 +1,7 @@
 # Silverstone Backend
 
-Silverstone Backend is the Express/PostgreSQL API for the Silverstone mobile-money float coordination platform.
+Silverstone Backend is the Express/PostgreSQL API for the Silverstone mobile-money float
+coordination platform.
 
 ## Current architecture
 
@@ -15,7 +16,8 @@ Silverstone Backend is the Express/PostgreSQL API for the Silverstone mobile-mon
 
 The active server entry point is `index.js`. Runtime modules live under `foundation/`.
 
-Legacy MVC controllers, routes, models, services and middleware have been removed from the active repository.
+Legacy MVC controllers, routes, models, services and middleware have been removed from the active
+repository.
 
 ## Install
 
@@ -23,8 +25,8 @@ Legacy MVC controllers, routes, models, services and middleware have been remove
 
 ## Environment
 
-Copy `.env.example` and configure local values.
-Remote database access should remain disabled during ordinary local development.
+Copy `.env.example` and configure local values. Remote database access should remain disabled during
+ordinary local development.
 
 ## Local database
 
@@ -48,8 +50,7 @@ Development mode:
 
 ## Verification
 
-`npm test`
-`npm run build`
+`npm test` `npm run build`
 
 On machines with limited memory:
 
@@ -62,4 +63,5 @@ On machines with limited memory:
 - Payment/provider uncertainty must be reconciled rather than blindly retried.
 - Manual settlement is not an automatic fallback.
 
-See `LOCAL-DEVELOPMENT.md`, `docs/` and `migrations/` for detailed development and historical project information.
+See `LOCAL-DEVELOPMENT.md`, `docs/` and `migrations/` for detailed development and historical
+project information.

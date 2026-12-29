@@ -228,7 +228,8 @@ test("exchange lifecycle, reservations, idempotency and durable claims (embedded
     assert.equal(claims.filter(Boolean).length, 1);
     const original = claims.find(Boolean);
     await db.query(
-      "UPDATE ss_v1.exchange_jobs SET lease_until=clock_timestamp()-interval '1 second' WHERE id=$1",
+      "UPDATE ss_v1.exchange_jobs SET lease_until=clock_timestamp()-interval '1 " +
+        "second' WHERE id=$1",
       [original.id],
     );
     await assert.rejects(finishExchangeJob(db, original), (e) => e.code === "STALE_CLAIM");
@@ -297,7 +298,8 @@ test("exchange lifecycle, reservations, idempotency and durable claims (embedded
       await finishExchangeJob(db, c, "retry");
       assert.equal(await claimExchangeJob(db), null);
       await db.query(
-        "UPDATE ss_v1.exchange_jobs SET available_at=clock_timestamp()-interval '1 second' WHERE id=$1",
+        "UPDATE ss_v1.exchange_jobs SET available_at=clock_timestamp()-interval '1 " +
+          "second' WHERE id=$1",
         [c.id],
       );
       c = await claimExchangeJob(db);
@@ -358,60 +360,69 @@ test("exchange lifecycle, reservations, idempotency and durable claims (embedded
   );
 });
 
-test("additive Phase 2 upgrade preserves request, legs, session and private document rows", async (t) => {
-  const db = await embeddedDatabase();
-  t.after(() => db.close());
-  await db.query(
-    "CREATE SCHEMA ss_v1; CREATE TABLE ss_v1.schema_migrations(name text PRIMARY KEY,checksum text NOT NULL,applied_at timestamptz NOT NULL DEFAULT now())",
-  );
-
-  for (const name of ["001-foundation.sql", "002-onboarding.sql"]) {
-    const sql = await readFile(new URL("../../migrations/" + name, import.meta.url), "utf8");
-    await db.query(sql);
-    await db.query("INSERT INTO ss_v1.schema_migrations(name,checksum) VALUES($1,$2)", [
-      name,
-      createHash("sha256").update(sql).digest("hex"),
-    ]);
-  }
-
-  const f = await seedSynthetic(db),
-    id = randomUUID();
-  await db.query(
-    "INSERT INTO ss_v1.transfer_requests(id,sub_agent_id,main_agent_id,source_network,destination_network,amount_tzs,status) VALUES($1,$2,$3,'vodacom','airtel',100,'awaiting_review')",
-    [id, f.sub.id, f.main.id],
-  );
-  const session = randomUUID(),
-    document = randomUUID(),
-    leg = randomUUID();
-  await db.query(
-    "INSERT INTO ss_v1.sessions(id,agent_id,expires_at) VALUES($1,$2,now()+interval '1 day')",
-    [session, f.sub.id],
-  );
-  await db.query(
-    "INSERT INTO ss_v1.documents(id,agent_id,kind,name,mime,size,sha256,content) VALUES($1,$2,'tin','synthetic.png','image/png',1,'synthetic-hash',$3)",
-    [document, f.sub.id, Buffer.from("x")],
-  );
-  await db.query(
-    "INSERT INTO ss_v1.transaction_legs(id,request_id,leg_type) VALUES($1,$2,'origin_in')",
-    [leg, id],
-  );
-  const before = (await db.query("SELECT * FROM ss_v1.transfer_requests WHERE id=$1", [id]))
-    .rows[0];
-  await migrate(db);
-  await migrate(db);
-  const after = (await db.query("SELECT * FROM ss_v1.transfer_requests WHERE id=$1", [id])).rows[0];
-  for (const key of Object.keys(before)) assert.deepEqual(after[key], before[key]);
-
-  for (const [table, key] of [
-    ["sessions", session],
-    ["documents", document],
-    ["transaction_legs", leg],
-  ])
-    assert.equal(
-      (await db.query("SELECT id FROM ss_v1." + table + " WHERE id=$1", [key])).rows[0].id,
-      key,
+test(
+  "additive Phase 2 upgrade preserves request, legs, session and private " + "document rows",
+  async (t) => {
+    const db = await embeddedDatabase();
+    t.after(() => db.close());
+    await db.query(
+      "CREATE SCHEMA ss_v1; CREATE TABLE ss_v1.schema_migrations(name text PRIMARY " +
+        "KEY,checksum text NOT NULL,applied_at timestamptz NOT NULL DEFAULT now())",
     );
 
-  assert.equal(after.source_account_id, null);
-  assert.equal(after.version, 1);
-});
+    for (const name of ["001-foundation.sql", "002-onboarding.sql"]) {
+      const sql = await readFile(new URL("../../migrations/" + name, import.meta.url), "utf8");
+      await db.query(sql);
+      await db.query("INSERT INTO ss_v1.schema_migrations(name,checksum) VALUES($1,$2)", [
+        name,
+        createHash("sha256").update(sql).digest("hex"),
+      ]);
+    }
+
+    const f = await seedSynthetic(db),
+      id = randomUUID();
+    await db.query(
+      "INSERT INTO " +
+        ("ss_v1.transfer_requests(id,sub_agent_id,main_agent_id," +
+          "source_network,destination_network,amount_tzs,status) ") +
+        "VALUES($1,$2,$3,'vodacom','airtel',100,'awaiting_review')",
+      [id, f.sub.id, f.main.id],
+    );
+    const session = randomUUID(),
+      document = randomUUID(),
+      leg = randomUUID();
+    await db.query(
+      "INSERT INTO ss_v1.sessions(id,agent_id,expires_at) VALUES($1,$2,now()+interval '1 day')",
+      [session, f.sub.id],
+    );
+    await db.query(
+      "INSERT INTO ss_v1.documents(id,agent_id,kind,name,mime,size,sha256,content) " +
+        "VALUES($1,$2,'tin','synthetic.png','image/png',1,'synthetic-hash',$3)",
+      [document, f.sub.id, Buffer.from("x")],
+    );
+    await db.query(
+      "INSERT INTO ss_v1.transaction_legs(id,request_id,leg_type) VALUES($1,$2,'origin_in')",
+      [leg, id],
+    );
+    const before = (await db.query("SELECT * FROM ss_v1.transfer_requests WHERE id=$1", [id]))
+      .rows[0];
+    await migrate(db);
+    await migrate(db);
+    const after = (await db.query("SELECT * FROM ss_v1.transfer_requests WHERE id=$1", [id]))
+      .rows[0];
+    for (const key of Object.keys(before)) assert.deepEqual(after[key], before[key]);
+
+    for (const [table, key] of [
+      ["sessions", session],
+      ["documents", document],
+      ["transaction_legs", leg],
+    ])
+      assert.equal(
+        (await db.query("SELECT id FROM ss_v1." + table + " WHERE id=$1", [key])).rows[0].id,
+        key,
+      );
+
+    assert.equal(after.source_account_id, null);
+    assert.equal(after.version, 1);
+  },
+);

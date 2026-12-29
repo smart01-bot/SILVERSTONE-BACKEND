@@ -110,7 +110,9 @@ try {
   assert.equal((await ops.cases(f.main.id))[0].backupId, f["other-main"].id);
   await assert.rejects(ops.audit(f.main.id), { status: 404 });
   console.log(
-    "PASS: actual frontend operations client over local HTTP: explicit grants, assigned owner/backup, unverified evidence, scoped audit, pause denial and retained hold; no payment.",
+    "PASS: actual frontend operations client over local HTTP: explicit grants, " +
+      "assigned owner/backup, unverified evidence, scoped audit, pause denial and " +
+      "retained hold; no payment.",
   );
 } finally {
   await new Promise((r) => server.close(r));

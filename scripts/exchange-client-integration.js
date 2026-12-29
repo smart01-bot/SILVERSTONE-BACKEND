@@ -102,7 +102,9 @@ try {
     status: 503,
   });
   console.log(
-    "PASS: actual mobile client/outbox over HTTP: lost response/restart/same-key replay, one request/two legs, reserve, provider-blocked preparation, safe cancellation; no payment.",
+    "PASS: actual mobile client/outbox over HTTP: lost response/restart/same-key " +
+      "replay, one request/two legs, reserve, provider-blocked preparation, safe " +
+      "cancellation; no payment.",
   );
 } finally {
   await new Promise((r) => server.close(r));

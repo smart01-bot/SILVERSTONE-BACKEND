@@ -201,7 +201,8 @@ try {
   const document = randomUUID(),
     privateBytes = Buffer.from("synthetic-private-document");
   await db.query(
-    "INSERT INTO ss_v1.documents(id,agent_id,kind,name,mime,size,sha256,content) VALUES($1,$2,'tin','synthetic.png','image/png',$3,'synthetic-hash',$4)",
+    "INSERT INTO ss_v1.documents(id,agent_id,kind,name,mime,size,sha256,content) " +
+      "VALUES($1,$2,'tin','synthetic.png','image/png',$3,'synthetic-hash',$4)",
     [document, f.sub.id, privateBytes.length, privateBytes],
   );
   await db.query(

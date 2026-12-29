@@ -98,7 +98,9 @@ try {
   await client.login("other-main@example.test", syntheticPassword);
   await assert.rejects(client.call("/requests/" + created.id), { status: 404 });
   console.log(
-    "PASS: actual mobile client → HTTP → synthetic evidence DTO and existing detail copy; held reservation, no real confirmation, scoped access, callback disabled.",
+    "PASS: actual mobile client → HTTP → synthetic evidence DTO and existing " +
+      "detail copy; held reservation, no real confirmation, scoped access, callback " +
+      "disabled.",
   );
 } finally {
   await new Promise((r) => server.close(r));

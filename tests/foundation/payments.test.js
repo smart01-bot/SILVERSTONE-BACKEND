@@ -115,7 +115,8 @@ test("real requests, provider orchestration and recovery (isolated database only
       credentials: {},
     }),
   );
-  // Sign in via core before mounting the hosted-auth wrapper, which has no credential service in tests.
+  // Sign in via core before mounting the hosted-auth wrapper, which has no credential service in
+  // tests.
   const core = createApp({
     db,
     secret: "payments-test-secret-at-least-32-characters",
@@ -214,11 +215,16 @@ test("real requests, provider orchestration and recovery (isolated database only
   );
 
   await db.query(
-    "INSERT INTO ss_v1.payment_funding(id,main_agent_id,provider,scope,enabled) VALUES($1,$2,$3,$4,true)",
+    "INSERT INTO ss_v1.payment_funding(id,main_agent_id,provider,scope,enabled) " +
+      "VALUES($1,$2,$3,$4,true)",
     [funding, f.main.id, "testOnly", "agency-test"],
   );
   await db.query(
-    `INSERT INTO ss_v1.payment_routes(id,funding_id,source_network,destination_network,source_type,destination_type,max_fee_tzs,enabled) VALUES($1,$2,'vodacom','airtel','phone','agent',100,true)`,
+    `INSERT INTO ` +
+      (`ss_v1.payment_routes(id,funding_id,source_network,` +
+        `destination_network,source_type,destination_type,max_fee_tzs,` +
+        `enabled) `) +
+      `VALUES($1,$2,'vodacom','airtel','phone','agent',100,true)`,
     [randomUUID(), funding],
   );
 
@@ -306,7 +312,8 @@ test("real requests, provider orchestration and recovery (isolated database only
       const old = await claimPayment(db, providers);
       assert.equal(old.lookupOnly, false);
       await db.query(
-        "UPDATE ss_v1.payment_tasks SET lease_until=clock_timestamp()-interval '1 second' WHERE id=$1",
+        "UPDATE ss_v1.payment_tasks SET lease_until=clock_timestamp()-interval '1 " +
+          "second' WHERE id=$1",
         [old.id],
       );
       const replacement = await claimPayment(db, providers);

@@ -8,7 +8,7 @@
     "dev": "nodemon index.js",
     "test": "node --test tests/foundation/*.test.js",
     "lint": "node scripts/check.js",
-    "format": "prettier --write index.js foundation scripts tests utils",
+    "format": "prettier --write . \"!package-lock.json\"",
     "build": "node scripts/check.js",
     "db:migrate": "node scripts/migrate.js",
     "bootstrap:main-agent": "node scripts/bootstrap-main-agent.js",

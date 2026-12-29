@@ -24,7 +24,9 @@ if (!databaseUrl) fail("SILVERSTONE_DATABASE_URL or DATABASE_URL is required.");
 
 if (allowRemote && !allowRemoteBootstrap)
   fail(
-    "Remote main-agent bootstrap is disabled. Set SILVERSTONE_ALLOW_REMOTE_BOOTSTRAP=true only for the intentional one-time bootstrap run.",
+    "Remote main-agent bootstrap is disabled. Set " +
+      "SILVERSTONE_ALLOW_REMOTE_BOOTSTRAP=true only for the intentional one-time " +
+      "bootstrap run.",
   );
 
 if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254)
@@ -70,7 +72,9 @@ try {
   });
 
   console.log(
-    `Bootstrapped approved main-agent ${result.email} (${result.id}). Disable SILVERSTONE_ALLOW_REMOTE_BOOTSTRAP and remove bootstrap credential environment values now.`,
+    `Bootstrapped approved main-agent ${result.email} (${result.id}). Disable ` +
+      `SILVERSTONE_ALLOW_REMOTE_BOOTSTRAP and remove bootstrap credential ` +
+      `environment values now.`,
   );
 } finally {
   await db.close();

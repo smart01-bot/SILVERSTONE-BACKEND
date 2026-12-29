@@ -142,7 +142,8 @@ export function createHostedAuthRouter({ db, secret, credentials }) {
         throw new ApiError(
           409,
           "REGISTRATION_REQUIRED",
-          "Your email is confirmed. Return to registration to finish creating your Silverstone account.",
+          "Your email is confirmed. Return to registration to finish creating your " +
+            "Silverstone account.",
         );
 
       if (row.account_status === "closed")

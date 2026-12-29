@@ -113,8 +113,11 @@ test("isolated PostgreSQL foundation and HTTP authorization", async (t) => {
 
   const id = randomUUID();
   await db.query(
-    `INSERT INTO ss_v1.transfer_requests(id,sub_agent_id,main_agent_id,source_network,destination_network,amount_tzs,status)
- VALUES ($1,$2,$3,'vodacom','yas',9007199254740993,'awaiting_review')`,
+    `INSERT INTO ` +
+      (`ss_v1.transfer_requests(id,sub_agent_id,main_agent_id,` +
+        `source_network,destination_network,amount_tzs,status)
+ VALUES ($1,$2,$3,'vodacom','yas',9007199254740993,` +
+        `'awaiting_review')`),
     [id, fixtures.sub.id, fixtures.main.id],
   );
 
@@ -314,7 +317,8 @@ test("migrations preserve synthetic legacy data and reject unknown/checksum drif
   const db = await embeddedDatabase();
   t.after(() => db.close());
   await db.query(
-    "CREATE TABLE public.agents(id text PRIMARY KEY,name text); INSERT INTO public.agents VALUES ('legacy','Preserve me')",
+    "CREATE TABLE public.agents(id text PRIMARY KEY,name text); INSERT INTO " +
+      "public.agents VALUES ('legacy','Preserve me')",
   );
   await migrate(db);
   await migrate(db);

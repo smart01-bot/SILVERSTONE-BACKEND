@@ -78,12 +78,14 @@ async function command(tx, actor, operation, key, payload, fn) {
 
   const hash = createHash("sha256").update(JSON.stringify(payload)).digest("hex");
   await tx.query(
-    "INSERT INTO ss_v1.exchange_commands(actor_id,operation,key,payload_hash) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING",
+    "INSERT INTO ss_v1.exchange_commands(actor_id,operation,key,payload_hash) " +
+      "VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING",
     [actor, operation, key, hash],
   );
   const row = (
     await tx.query(
-      "SELECT * FROM ss_v1.exchange_commands WHERE actor_id=$1 AND operation=$2 AND key=$3 FOR UPDATE",
+      "SELECT * FROM ss_v1.exchange_commands WHERE actor_id=$1 AND operation=$2 " +
+        "AND key=$3 FOR UPDATE",
       [actor, operation, key],
     )
   ).rows[0];
@@ -109,7 +111,8 @@ async function detail(tx, row) {
   ).rows;
   const events = (
     await tx.query(
-      "SELECT actor_id,event,reason,created_at FROM ss_v1.exchange_history WHERE request_id=$1 ORDER BY id",
+      "SELECT actor_id,event,reason,created_at FROM ss_v1.exchange_history WHERE " +
+        "request_id=$1 ORDER BY id",
       [row.id],
     )
   ).rows;
@@ -159,7 +162,8 @@ async function scoped(db, actor, id) {
   if (!uuid(id)) throw invalid("Invalid request ID.");
   const row = (
     await db.query(
-      `SELECT r.* FROM ss_v1.transfer_requests r JOIN ss_v1.main_agent_assignments a ON a.sub_agent_id=r.sub_agent_id AND a.main_agent_id=r.main_agent_id
+      `SELECT r.* FROM ss_v1.transfer_requests r JOIN ss_v1.main_agent_assignments ` +
+        `a ON a.sub_agent_id=r.sub_agent_id AND a.main_agent_id=r.main_agent_id
  WHERE r.id=$1 AND (r.sub_agent_id=$2 OR r.main_agent_id=$2)`,
       [id, actor],
     )
@@ -210,7 +214,9 @@ export function mountExchanges(app, db, providers = paymentProviders) {
 
       return (
         await tx.query(
-          "INSERT INTO ss_v1.network_accounts(id,agent_id,network_code,identifier_type,identifier) VALUES($1,$2,$3,$4,$5) RETURNING *",
+          "INSERT INTO " +
+            "ss_v1.network_accounts(id,agent_id,network_code,identifier_type,identifier) " +
+            "VALUES($1,$2,$3,$4,$5) RETURNING *",
           [randomUUID(), a.id, networkCode, identifierType, identifier],
         )
       ).rows[0];
@@ -250,12 +256,19 @@ export function mountExchanges(app, db, providers = paymentProviders) {
         req.agent.id,
         "create",
         req.get("Idempotency-Key"),
-        { sourceAccountId, destinationAccountId, amountTzs, currency, urgent },
+        {
+          sourceAccountId,
+          destinationAccountId,
+          amountTzs,
+          currency,
+          urgent,
+        },
         async () => {
           await operationGate(tx, req.agent.main_agent_id, "requests");
           const accounts = (
             await tx.query(
-              "SELECT * FROM ss_v1.network_accounts WHERE agent_id IN ($1,$2) ORDER BY id FOR UPDATE",
+              "SELECT * FROM ss_v1.network_accounts WHERE agent_id IN ($1,$2) ORDER BY id " +
+                "FOR UPDATE",
               [req.agent.id, req.agent.main_agent_id],
             )
           ).rows;
@@ -301,8 +314,15 @@ export function mountExchanges(app, db, providers = paymentProviders) {
           };
           const row = (
             await tx.query(
-              `INSERT INTO ss_v1.transfer_requests(id,sub_agent_id,main_agent_id,source_network,destination_network,amount_tzs,currency,status,source_account_id,destination_account_id,collection_account_id,payout_account_id,account_snapshot,urgent)
-     VALUES($1,$2,$3,$4,$5,$6,'TZS','awaiting_review',$7,$8,$9,$10,$11,$12) RETURNING *`,
+              `INSERT INTO ` +
+                (`ss_v1.transfer_requests(id,sub_agent_id,main_agent_id,` +
+                  `source_network,destination_network,amount_tzs,currency,` +
+                  `status,source_account_id,destination_account_id,` +
+                  `collection_account_id,payout_account_id,account_snapshot,` +
+                  `urgent)
+     VALUES($1,$2,$3,$4,$5,$6,'TZS','awaiting_review',$7,$8,` +
+                  `$9,$10,$11,$12) `) +
+                `RETURNING *`,
               [
                 id,
                 req.agent.id,
@@ -347,8 +367,10 @@ export function mountExchanges(app, db, providers = paymentProviders) {
 
     const rows = (
       await db.query(
-        `SELECT r.* FROM ss_v1.transfer_requests r JOIN ss_v1.main_agent_assignments a ON a.sub_agent_id=r.sub_agent_id AND a.main_agent_id=r.main_agent_id
-   WHERE (r.sub_agent_id=$1 OR r.main_agent_id=$1) AND r.queue_sequence>$2 ORDER BY r.queue_sequence LIMIT $3`,
+        `SELECT r.* FROM ss_v1.transfer_requests r JOIN ss_v1.main_agent_assignments ` +
+          `a ON a.sub_agent_id=r.sub_agent_id AND a.main_agent_id=r.main_agent_id
+   WHERE (r.sub_agent_id=$1 OR r.main_agent_id=$1) AND r.queue_sequence>$2 ` +
+          `ORDER BY r.queue_sequence LIMIT $3`,
         [req.agent.id, cursor, limit + 1],
       )
     ).rows;
@@ -418,7 +440,8 @@ export function mountExchanges(app, db, providers = paymentProviders) {
               } else {
                 const accounts = (
                   await tx.query(
-                    "SELECT * FROM ss_v1.network_accounts WHERE id IN ($1,$2,$3,$4) ORDER BY id FOR UPDATE",
+                    "SELECT * FROM ss_v1.network_accounts WHERE id IN ($1,$2,$3,$4) ORDER BY id " +
+                      "FOR UPDATE",
                     [
                       row.source_account_id,
                       row.destination_account_id,
@@ -431,7 +454,9 @@ export function mountExchanges(app, db, providers = paymentProviders) {
                   throw conflict("Account verification changed.");
 
                 const capacity = await tx.query(
-                  `UPDATE ss_v1.exchange_capacity SET held_tzs=held_tzs+$2 WHERE account_id=$1 AND source='synthetic_fixture' AND total_tzs-held_tzs >= $2 RETURNING account_id`,
+                  `UPDATE ss_v1.exchange_capacity SET held_tzs=held_tzs+$2 WHERE account_id=$1 ` +
+                    `AND source='synthetic_fixture' AND total_tzs-held_tzs >= $2 RETURNING ` +
+                    `account_id`,
                   [row.payout_account_id, String(row.amount_tzs)],
                 );
                 if (!capacity.rows.length)
@@ -441,11 +466,14 @@ export function mountExchanges(app, db, providers = paymentProviders) {
                   );
 
                 await tx.query(
-                  "INSERT INTO ss_v1.exchange_reservations(request_id,account_id,amount_tzs,status) VALUES($1,$2,$3,'held')",
+                  "INSERT INTO " +
+                    "ss_v1.exchange_reservations(request_id,account_id,amount_tzs,status) " +
+                    "VALUES($1,$2,$3,'held')",
                   [row.id, row.payout_account_id, String(row.amount_tzs)],
                 );
                 await tx.query(
-                  "INSERT INTO ss_v1.exchange_jobs(id,request_id,kind,status) VALUES($1,$2,'prepare_collection','ready')",
+                  "INSERT INTO ss_v1.exchange_jobs(id,request_id,kind,status) " +
+                    "VALUES($1,$2,'prepare_collection','ready')",
                   [randomUUID(), row.id],
                 );
               }
@@ -474,7 +502,8 @@ export function mountExchanges(app, db, providers = paymentProviders) {
 
               const held = (
                 await tx.query(
-                  "UPDATE ss_v1.exchange_reservations SET status='released' WHERE request_id=$1 AND status='held' RETURNING *",
+                  "UPDATE ss_v1.exchange_reservations SET status='released' WHERE " +
+                    "request_id=$1 AND status='held' RETURNING *",
                   [row.id],
                 )
               ).rows[0];
@@ -485,7 +514,8 @@ export function mountExchanges(app, db, providers = paymentProviders) {
                 );
 
               await tx.query(
-                "UPDATE ss_v1.exchange_jobs SET status='cancelled',claim_token=NULL,lease_until=NULL WHERE request_id=$1",
+                "UPDATE ss_v1.exchange_jobs SET " +
+                  "status='cancelled',claim_token=NULL,lease_until=NULL WHERE request_id=$1",
                 [row.id],
               );
             }
@@ -497,7 +527,8 @@ export function mountExchanges(app, db, providers = paymentProviders) {
             }[action];
             const updated = (
               await tx.query(
-                "UPDATE ss_v1.transfer_requests SET status=$2,version=version+1 WHERE id=$1 RETURNING *",
+                "UPDATE ss_v1.transfer_requests SET status=$2,version=version+1 WHERE id=$1 " +
+                  "RETURNING *",
                 [row.id, status],
               )
             ).rows[0];
@@ -530,17 +561,27 @@ export async function claimExchangeJob(db, { leaseSeconds = 30 } = {}) {
   return db.transaction(async (tx) => {
     // Request first is the lock order shared by commands and worker completion.
     const row = (
-      await tx.query(`SELECT r.* FROM ss_v1.transfer_requests r JOIN ss_v1.exchange_jobs j ON j.request_id=r.id
-   WHERE r.status='awaiting_source' AND NOT EXISTS(SELECT 1 FROM ss_v1.operations_controls c WHERE c.main_agent_id=r.main_agent_id AND c.preparation_paused) AND ((j.status='ready' AND j.available_at<=clock_timestamp()) OR (j.status='claimed' AND j.lease_until<=clock_timestamp()))
-   ORDER BY r.queue_sequence FOR UPDATE OF r SKIP LOCKED LIMIT 1`)
+      await tx.query(
+        `SELECT r.* FROM ss_v1.transfer_requests r JOIN ss_v1.exchange_jobs j ON ` +
+          `j.request_id=r.id
+   WHERE r.status='awaiting_source' AND NOT EXISTS(SELECT 1 FROM ` +
+          `ss_v1.operations_controls c WHERE c.main_agent_id=r.main_agent_id AND ` +
+          `c.preparation_paused) AND ((j.status='ready' AND ` +
+          `j.available_at<=clock_timestamp()) OR (j.status='claimed' AND ` +
+          `j.lease_until<=clock_timestamp()))
+   ORDER BY r.queue_sequence FOR UPDATE OF r SKIP LOCKED LIMIT 1`,
+      )
     ).rows[0];
     if (!row) return null;
     await operationGate(tx, row.main_agent_id, "preparation");
     // Do not acquire participant write locks after request locks (avoids inverse lock order).
     const eligible = (
       await tx.query(
-        `SELECT 1 FROM ss_v1.agents s JOIN ss_v1.main_agent_assignments a ON a.sub_agent_id=s.id JOIN ss_v1.agents m ON m.id=a.main_agent_id
-   WHERE s.id=$1 AND m.id=$2 AND s.account_status='active' AND s.application_status='approved' AND m.account_status='active' AND m.application_status='approved'`,
+        `SELECT 1 FROM ss_v1.agents s JOIN ss_v1.main_agent_assignments a ON ` +
+          `a.sub_agent_id=s.id JOIN ss_v1.agents m ON m.id=a.main_agent_id
+   WHERE s.id=$1 AND m.id=$2 AND s.account_status='active' AND ` +
+          `s.application_status='approved' AND m.account_status='active' AND ` +
+          `m.application_status='approved'`,
         [row.sub_agent_id, row.main_agent_id],
       )
     ).rows.length;
@@ -552,7 +593,11 @@ export async function claimExchangeJob(db, { leaseSeconds = 30 } = {}) {
     ).rows.length;
     if (!eligible || !reservation) {
       await tx.query(
-        "UPDATE ss_v1.exchange_jobs SET status='blocked',last_error='ACCOUNT_OR_RESERVATION_BLOCKED',claim_token=NULL,lease_until=NULL WHERE request_id=$1",
+        "UPDATE ss_v1.exchange_jobs SET " +
+          ("status='blocked'," +
+            "last_error='ACCOUNT_OR_RESERVATION_BLOCKED',claim_token=NULL," +
+            "lease_until=NULL ") +
+          "WHERE request_id=$1",
         [row.id],
       );
       await history(
@@ -568,7 +613,9 @@ export async function claimExchangeJob(db, { leaseSeconds = 30 } = {}) {
     const token = randomUUID();
     const job = (
       await tx.query(
-        `UPDATE ss_v1.exchange_jobs SET status='claimed',claim_token=$2,lease_until=clock_timestamp()+$3*interval '1 second',attempts=attempts+1 WHERE request_id=$1 RETURNING *`,
+        `UPDATE ss_v1.exchange_jobs SET ` +
+          `status='claimed',claim_token=$2,lease_until=clock_timestamp()+$3*interval '1 ` +
+          `second',attempts=attempts+1 WHERE request_id=$1 RETURNING *`,
         [row.id, token, leaseSeconds],
       )
     ).rows[0];
@@ -604,7 +651,8 @@ export async function finishExchangeJob(db, claim, outcome = "provider_disabled"
     ).rows[0];
     const job = (
       await tx.query(
-        "SELECT *,lease_until>clock_timestamp() AS live FROM ss_v1.exchange_jobs WHERE id=$1 FOR UPDATE",
+        "SELECT *,lease_until>clock_timestamp() AS live FROM ss_v1.exchange_jobs " +
+          "WHERE id=$1 FOR UPDATE",
         [claim.id],
       )
     ).rows[0];
@@ -625,13 +673,17 @@ export async function finishExchangeJob(db, claim, outcome = "provider_disabled"
       unknown: "reconciliation",
     }[outcome];
     await tx.query(
-      "UPDATE ss_v1.exchange_jobs SET status=$2,claim_token=NULL,lease_until=NULL,last_error=$3,available_at=clock_timestamp()+interval '5 seconds' WHERE id=$1",
+      "UPDATE ss_v1.exchange_jobs SET " +
+        ("status=$2,claim_token=NULL,lease_until=NULL,last_error=$3," +
+          "available_at=clock_timestamp()+interval ") +
+        "'5 seconds' WHERE id=$1",
       [job.id, status, outcome],
     );
 
     if (outcome === "unknown") {
       await tx.query(
-        "UPDATE ss_v1.transaction_legs SET status='unknown' WHERE request_id=$1 AND leg_type='origin_in'",
+        "UPDATE ss_v1.transaction_legs SET status='unknown' WHERE request_id=$1 AND " +
+          "leg_type='origin_in'",
         [row.id],
       );
       await tx.query(
@@ -680,13 +732,20 @@ async function createPaymentRequest(db, req, res) {
       req.agent.id,
       "create",
       req.get("Idempotency-Key"),
-      { source, destination, amountTzs, currency, urgent },
+      {
+        source,
+        destination,
+        amountTzs,
+        currency,
+        urgent,
+      },
       async () => {
         await operationGate(tx, req.agent.main_agent_id, "requests");
         const save = async (endpoint) => {
           let row = (
             await tx.query(
-              `SELECT * FROM ss_v1.network_accounts WHERE agent_id=$1 AND network_code=$2 AND identifier_type=$3 AND identifier=$4 FOR UPDATE`,
+              `SELECT * FROM ss_v1.network_accounts WHERE agent_id=$1 AND network_code=$2 ` +
+                `AND identifier_type=$3 AND identifier=$4 FOR UPDATE`,
               [req.agent.id, endpoint.networkCode, endpoint.identifierType, endpoint.identifier],
             )
           ).rows[0];
@@ -699,7 +758,9 @@ async function createPaymentRequest(db, req, res) {
           if (!row)
             row = (
               await tx.query(
-                `INSERT INTO ss_v1.network_accounts(id,agent_id,network_code,identifier_type,identifier) VALUES($1,$2,$3,$4,$5) RETURNING *`,
+                `INSERT INTO ` +
+                  `ss_v1.network_accounts(id,agent_id,network_code,identifier_type,identifier) ` +
+                  `VALUES($1,$2,$3,$4,$5) RETURNING *`,
                 [
                   randomUUID(),
                   req.agent.id,
@@ -717,8 +778,14 @@ async function createPaymentRequest(db, req, res) {
           id = randomUUID();
         const row = (
           await tx.query(
-            `INSERT INTO ss_v1.transfer_requests(id,sub_agent_id,main_agent_id,source_network,destination_network,amount_tzs,currency,status,source_account_id,destination_account_id,account_snapshot,urgent)
-        VALUES($1,$2,$3,$4,$5,$6,'TZS','awaiting_review',$7,$8,$9,$10) RETURNING *`,
+            `INSERT INTO ` +
+              (`ss_v1.transfer_requests(id,sub_agent_id,main_agent_id,` +
+                `source_network,destination_network,amount_tzs,currency,` +
+                `status,source_account_id,destination_account_id,` +
+                `account_snapshot,urgent)
+        VALUES($1,$2,$3,$4,$5,$6,'TZS','awaiting_review',$7,` +
+                `$8,$9,$10) `) +
+              `RETURNING *`,
             [
               id,
               req.agent.id,

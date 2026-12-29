@@ -113,7 +113,8 @@ function applicant(row, edit = false) {
 async function reviewer(db, id) {
   const row = (
     await db.query(
-      `SELECT a.* FROM ss_v1.agents a JOIN ss_v1.reviewer_grants g ON g.agent_id=a.id WHERE a.id=$1 AND g.revoked_at IS NULL`,
+      `SELECT a.* FROM ss_v1.agents a JOIN ss_v1.reviewer_grants g ON ` +
+        `g.agent_id=a.id WHERE a.id=$1 AND g.revoked_at IS NULL`,
       [id],
     )
   ).rows[0];
@@ -147,7 +148,11 @@ async function state(db, id) {
     .rows[0];
   const revisions = (
     await db.query(
-      `SELECT r.id,r.version,r.data,r.phone_source AS "phoneSource",r.submitted_at AS "submittedAt",d.decision,d.reason,d.fields_to_correct AS "fieldsToCorrect",d.reviewer_id AS "reviewerId",d.created_at AS "reviewedAt" FROM ss_v1.application_revisions r LEFT JOIN ss_v1.review_decisions d ON d.revision_id=r.id WHERE r.agent_id=$1 ORDER BY r.version DESC`,
+      `SELECT r.id,r.version,r.data,r.phone_source AS "phoneSource",r.submitted_at ` +
+        `AS "submittedAt",d.decision,d.reason,d.fields_to_correct AS ` +
+        `"fieldsToCorrect",d.reviewer_id AS "reviewerId",d.created_at AS "reviewedAt" ` +
+        `FROM ss_v1.application_revisions r LEFT JOIN ss_v1.review_decisions d ON ` +
+        `d.revision_id=r.id WHERE r.agent_id=$1 ORDER BY r.version DESC`,
       [id],
     )
   ).rows;
@@ -197,7 +202,9 @@ export function mountOnboarding(app, db) {
         [req.agent.id],
       );
       const result = await tx.query(
-        "UPDATE ss_v1.application_drafts SET data=$1,version=version+1,updated_at=now() WHERE agent_id=$2 AND version=$3 RETURNING version",
+        "UPDATE ss_v1.application_drafts SET " +
+          "data=$1,version=version+1,updated_at=now() WHERE agent_id=$2 AND version=$3 " +
+          "RETURNING version",
         [JSON.stringify(req.body.data), req.agent.id, req.body.expectedVersion],
       );
       if (!result.rows.length) throw conflict();
@@ -276,7 +283,9 @@ export function mountOnboarding(app, db) {
 
       const revision = randomUUID();
       await tx.query(
-        "INSERT INTO ss_v1.application_revisions(id,agent_id,version,data,phone_source) VALUES($1,$2,$3,$4,$5)",
+        "INSERT INTO " +
+          "ss_v1.application_revisions(id,agent_id,version,data,phone_source) " +
+          "VALUES($1,$2,$3,$4,$5)",
         [revision, owner.id, draft.version, JSON.stringify(draft.data), proof.source],
       );
 
@@ -315,7 +324,8 @@ export function mountOnboarding(app, db) {
       applicant(await lock(tx, req.agent.id), true);
       const existing = (
         await tx.query(
-          "SELECT id,name,mime,kind,size FROM ss_v1.documents WHERE agent_id=$1 AND kind=$2 AND sha256=$3",
+          "SELECT id,name,mime,kind,size FROM ss_v1.documents WHERE agent_id=$1 AND " +
+            "kind=$2 AND sha256=$3",
           [req.agent.id, kind, hash],
         )
       ).rows[0];
@@ -330,7 +340,8 @@ export function mountOnboarding(app, db) {
 
       return (
         await tx.query(
-          "INSERT INTO ss_v1.documents(id,agent_id,kind,name,mime,size,sha256,content) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id,name,mime,kind,size",
+          "INSERT INTO ss_v1.documents(id,agent_id,kind,name,mime,size,sha256,content) " +
+            "VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id,name,mime,kind,size",
           [id, req.agent.id, kind, name, mime, bytes.length, hash, bytes],
         )
       ).rows[0];
@@ -377,7 +388,10 @@ export function mountOnboarding(app, db) {
     await reviewer(db, req.agent.id);
     const rows = (
       await db.query(
-        `SELECT a.id,a.name,a.application_status AS status FROM ss_v1.agents a JOIN ss_v1.main_agent_assignments m ON m.sub_agent_id=a.id WHERE m.main_agent_id=$1 AND a.application_status='submitted' AND a.account_status='pending' ORDER BY a.created_at LIMIT 100`,
+        `SELECT a.id,a.name,a.application_status AS status FROM ss_v1.agents a JOIN ` +
+          `ss_v1.main_agent_assignments m ON m.sub_agent_id=a.id WHERE ` +
+          `m.main_agent_id=$1 AND a.application_status='submitted' AND ` +
+          `a.account_status='pending' ORDER BY a.created_at LIMIT 100`,
         [req.agent.id],
       )
     ).rows;
@@ -428,13 +442,16 @@ export function mountOnboarding(app, db) {
 
       const revision = (
         await tx.query(
-          "SELECT * FROM ss_v1.application_revisions WHERE agent_id=$1 ORDER BY version DESC LIMIT 1",
+          "SELECT * FROM ss_v1.application_revisions WHERE agent_id=$1 ORDER BY " +
+            "version DESC LIMIT 1",
           [owner.id],
         )
       ).rows[0];
       if (!revision || revision.version !== expectedVersion) throw conflict();
       await tx.query(
-        "INSERT INTO ss_v1.review_decisions(id,revision_id,reviewer_id,decision,reason,fields_to_correct) VALUES($1,$2,$3,$4,$5,$6)",
+        "INSERT INTO " +
+          "ss_v1.review_decisions(id,revision_id,reviewer_id,decision,reason,fields_to_correct) " +
+          "VALUES($1,$2,$3,$4,$5,$6)",
         [
           randomUUID(),
           revision.id,

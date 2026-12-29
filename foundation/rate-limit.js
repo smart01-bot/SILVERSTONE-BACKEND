@@ -41,7 +41,8 @@ export async function connectRedisRateLimitStore(env = process.env, logger = con
     await client.connect();
   } catch (error) {
     logger.warn?.(
-      `Redis rate-limit store unavailable at startup; using process-local fallback: ${error.code || error.message}`,
+      `Redis rate-limit store unavailable at startup; using process-local ` +
+        `fallback: ${error.code || error.message}`,
     );
     if (client.isOpen) await client.close().catch(() => {});
     return { store: null, close: async () => {} };
